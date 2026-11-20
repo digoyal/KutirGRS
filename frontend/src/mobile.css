@@ -121,6 +121,37 @@
 
 /* Filter bar toggle/fbar/badge: @parivaar/ui/table-shell.css (main.tsx) */
 
+/*
+ * List hubs (GrsTable filters slot): stack geo / extra filters on one column on phone.
+ * Desktop horizontal row stays in @parivaar/ui table-shell.css (nowrap ≥641px).
+ */
+@media (max-width: 640px) {
+  .grs-fbar .grs-filter-controls,
+  .grs-filter-controls {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .grs-filter-controls > * {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .grs-filter-controls select,
+  .grs-filter-controls input[type="date"] {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex-shrink: 1 !important;
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+}
+
 /* Report filter bar layout: @parivaar/ui/report-shell.css (main.tsx) */
 
 @media (max-width: 640px) {
@@ -474,6 +505,17 @@
   }
 
   /*
+   * List-hub root locks height + overflow on desktop; on phone use document
+   * vertical scroll (see .grs-dashboard / .grs-main above).
+   */
+  #root.grs-list-hub-root {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    min-height: 100svh;
+  }
+
+  /*
    * On phone, use document scroll instead of a nested main scroller — avoids
    * iOS 100vh traps and unreachable form footers when nested overflow fails.
    */
@@ -659,5 +701,23 @@
 @media (max-width: 640px) {
   .reports-hub {
     padding: 16px !important;
+  }
+}
+
+/* Import — wide tables scroll inside the card, not clipped by .grs-main */
+.grs-import-sheet-guide {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.grs-import-guide-table {
+  width: max-content;
+  min-width: 100%;
+}
+@media (max-width: 640px) {
+  .grs-import-guide-sheet-col {
+    width: auto !important;
+    min-width: 7.5rem;
+    white-space: nowrap;
   }
 }

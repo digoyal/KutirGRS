@@ -604,6 +604,7 @@ export default function ImportDataPage() {
             </div>
           )}
 
+          <div className="grs-scroll-x">
           <table style={s.table}>
             <thead>
               <tr>
@@ -668,6 +669,7 @@ export default function ImportDataPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -677,32 +679,39 @@ export default function ImportDataPage() {
       {/* Sheet Guide */}
       <div style={s.card}>
         <div style={{ ...s.stepTitle, marginBottom: 12 }}>Sheet Guide</div>
-        <table style={s.guideTable}>
-          <thead>
-            <tr>
-              <th style={{ ...s.th, width: 200 }}>Sheet</th>
-              <th style={s.th}>Description</th>
-            </tr>
-          </thead>
-          <tbody>
-            {SHEET_GUIDE.map((g) => (
-              <tr key={g.name}>
-                <td
-                  style={{
-                    ...s.td,
-                    fontFamily: "monospace",
-                    fontSize: "0.8rem",
-                    fontWeight: 600,
-                    color: "var(--badge-purple-fg, #7c3aed)",
-                  }}
-                >
-                  {g.name}
-                </td>
-                <td style={{ ...s.td, color: "var(--text-secondary)" }}>{g.note}</td>
+        <div className="grs-scroll-x grs-import-sheet-guide">
+          <table style={s.guideTable} className="grs-import-guide-table">
+            <thead>
+              <tr>
+                <th style={s.th} className="grs-import-guide-sheet-col">
+                  Sheet
+                </th>
+                <th style={s.th}>Description</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {SHEET_GUIDE.map((g) => (
+                <tr key={g.name}>
+                  <td
+                    style={{
+                      ...s.td,
+                      fontFamily: "monospace",
+                      fontSize: "0.8rem",
+                      fontWeight: 600,
+                      color: "var(--badge-purple-fg, #7c3aed)",
+                    }}
+                    className="grs-import-guide-sheet-col"
+                  >
+                    {g.name}
+                  </td>
+                  <td style={{ ...s.td, color: "var(--text-secondary)", minWidth: 200 }}>
+                    {g.note}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
