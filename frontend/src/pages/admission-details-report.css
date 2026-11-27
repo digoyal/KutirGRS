@@ -1,0 +1,248 @@
+/* Scoped to Admission Details report only */
+
+.admission-details-report-page .admission-details-report-filter-field {
+  flex: 0 1 160px;
+  min-width: 0;
+  max-width: 180px;
+}
+
+.admission-details-report-page .admission-details-report-filter-field label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+
+.admission-details-report-page .admission-details-report-filter-field select {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 0.875rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.admission-details-report-page .admission-details-report-filter-checkbox {
+  flex: 0 1 auto;
+  max-width: none;
+  display: flex;
+  align-items: flex-end;
+  min-height: 36px;
+  padding-bottom: 2px;
+}
+
+.admission-details-report-page .admission-details-report-filter-checkbox label {
+  margin-bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.admission-details-report-page .admission-details-report-filter-checkbox input {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.admission-details-report-page .admission-details-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+/* Dense grid: tighter cells; fixed layout + col widths from column defs */
+.admission-details-report-page .admission-details-table .ui-report-table {
+  /* Beat ReportTable inline width:100% so colgroup caps are not stretched */
+  width: max-content !important;
+  max-width: 100%;
+}
+
+.admission-details-report-page .admission-details-table col:first-child {
+  width: 5.5rem;
+  min-width: 5rem;
+  max-width: 6rem;
+}
+
+.admission-details-report-page .admission-details-table col:last-child {
+  width: 3.25rem;
+  min-width: 3rem;
+  max-width: 3.5rem;
+}
+
+.admission-details-report-page .admission-details-table .ui-report-table-th,
+.admission-details-report-page .admission-details-table .ui-report-table-td,
+.admission-details-report-page .admission-details-table .ui-report-table tfoot td {
+  padding: 3px 5px;
+}
+
+.admission-details-report-page .admission-details-table .ui-report-table-th {
+  font-size: 0.7rem;
+  line-height: 1.2;
+}
+
+.admission-details-report-page .admission-details-table thead tr:first-child .ui-report-table-th {
+  font-size: 0.72rem;
+}
+
+.admission-details-report-page .admission-details-table thead tr:last-child .ui-report-table-th {
+  text-align: center;
+}
+
+.admission-details-report-page
+  .admission-details-table
+  thead
+  tr:first-child
+  .ui-report-table-th:not(:first-child) {
+  text-align: center;
+}
+
+.admission-details-report-page .admission-details-table tbody td:not(:first-child),
+.admission-details-report-page .admission-details-table tfoot td:not(:first-child) {
+  text-align: center;
+}
+
+.admission-details-report-page
+  .admission-details-table--by-gender
+  thead
+  tr:nth-child(2)
+  .ui-report-table-th,
+.admission-details-report-page
+  .admission-details-table--kutir-vs-non-kutir
+  thead
+  tr:nth-child(2)
+  .ui-report-table-th {
+  text-align: center;
+  font-size: 0.68rem;
+}
+
+.admission-details-report-page
+  .admission-details-table--kutir-vs-non-kutir
+  thead
+  tr:last-child
+  .ui-report-table-th.admission-details-col-group-kutir,
+.admission-details-report-page
+  .admission-details-table--kutir-vs-non-kutir
+  thead
+  tr:last-child
+  .ui-report-table-th.admission-details-col-group-non-kutir,
+.admission-details-report-page
+  .admission-details-table--kutir-vs-non-kutir
+  thead
+  tr:last-child
+  .ui-report-table-th.admission-details-col-group-total {
+  border-bottom-width: 2px;
+}
+
+.admission-details-report-page
+  .admission-details-table
+  thead
+  tr:first-child
+  .ui-report-table-th:first-child {
+  text-align: left;
+}
+
+.admission-details-report-page .admission-details-table tbody td:first-child,
+.admission-details-report-page .admission-details-table .admission-details-district-cell {
+  max-width: 6rem;
+}
+
+.admission-details-report-page .admission-details-table .admission-details-district-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admission-details-report-page
+  .admission-details-table
+  thead
+  tr:first-child
+  .ui-report-table-th:last-child {
+  text-align: center;
+  white-space: normal;
+  line-height: 1.15;
+  max-width: 3.5rem;
+}
+
+.admission-details-report-page .admission-details-table tbody td:last-child,
+.admission-details-report-page .admission-details-table tfoot td:last-child {
+  max-width: 3.5rem;
+  white-space: nowrap;
+}
+
+.admission-details-report-page .admission-details-table .ui-report-table-sort-icon {
+  margin-left: 2px;
+  font-size: 9px;
+}
+
+/* Column-pair tints: Kutir (cols 2–3), Non-Kutir (4–5), Total (6–7); District + % neutral */
+.admission-details-report-page .ui-report-table-th.admission-details-col-group-kutir,
+.admission-details-report-page .ui-report-table-td.admission-details-col-group-kutir,
+.admission-details-report-page .ui-report-table tfoot td.admission-details-col-group-kutir {
+  background: var(--badge-teal-bg);
+  color: var(--badge-teal-fg);
+  border-bottom-color: var(--badge-teal-bg);
+}
+
+.admission-details-report-page .ui-report-table-th.admission-details-col-group-non-kutir,
+.admission-details-report-page .ui-report-table-td.admission-details-col-group-non-kutir,
+.admission-details-report-page .ui-report-table tfoot td.admission-details-col-group-non-kutir {
+  background: var(--badge-amber-bg);
+  color: var(--badge-amber-fg);
+  border-bottom-color: var(--badge-amber-bg);
+}
+
+.admission-details-report-page .ui-report-table-th.admission-details-col-group-total,
+.admission-details-report-page .ui-report-table-td.admission-details-col-group-total,
+.admission-details-report-page .ui-report-table tfoot td.admission-details-col-group-total {
+  background: var(--badge-indigo-bg);
+  color: var(--badge-indigo-fg);
+  border-bottom-color: var(--badge-indigo-bg);
+}
+
+.admission-details-report-page .ui-report-table thead tr:last-child .ui-report-table-th.admission-details-col-group-kutir,
+.admission-details-report-page .ui-report-table thead tr:last-child .ui-report-table-th.admission-details-col-group-non-kutir,
+.admission-details-report-page .ui-report-table thead tr:last-child .ui-report-table-th.admission-details-col-group-total,
+.admission-details-report-page
+  .admission-details-table--by-gender
+  thead
+  tr:nth-child(2)
+  .ui-report-table-th.admission-details-col-group-kutir,
+.admission-details-report-page
+  .admission-details-table--by-gender
+  thead
+  tr:nth-child(2)
+  .ui-report-table-th.admission-details-col-group-non-kutir,
+.admission-details-report-page
+  .admission-details-table--by-gender
+  thead
+  tr:nth-child(2)
+  .ui-report-table-th.admission-details-col-group-total {
+  border-bottom-width: 2px;
+}
+
+.admission-details-report-page .ui-report-table tfoot td.admission-details-col-group-kutir,
+.admission-details-report-page .ui-report-table tfoot td.admission-details-col-group-non-kutir,
+.admission-details-report-page .ui-report-table tfoot td.admission-details-col-group-total {
+  border-top-color: var(--border);
+}
+
+@media (max-width: 640px) {
+  .admission-details-report-page .admission-details-report-filter-field {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+
+  /* Global mobile.css enforces 16px on select for iOS */
+}

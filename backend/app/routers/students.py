@@ -1,7 +1,6 @@
 """
 Students, StudentExams, StudentExamScores, StudentProgress
 """
-from datetime import date
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
 from sqlalchemy import select, delete, func, Integer, cast, text
@@ -314,16 +313,12 @@ async def list_exams(
         description="Current pipeline stage: eligible, applied, admit_card, appeared, result_declared, selected, admitted",
     ),
     search: Optional[str] = Query(None),
-    dob_from: Optional[date] = Query(None, description="Inclusive lower bound on linked student DOB"),
-    dob_to: Optional[date] = Query(None, description="Inclusive upper bound on linked student DOB"),
+    exam_type_id: Optional[int] = Query(None, description="Filter by exam type (lookup id)"),
     limit: Optional[int] = Query(25),
     offset: Optional[int] = Query(0),
     db: AsyncSession = Depends(get_db),
     scope: Optional[set[int]] = Depends(get_scope),
 ):
-    if dob_from is not None and dob_to is not None and dob_to < dob_from:
-        raise HTTPException(400, "dob_to must be on or after dob_from")
-
     stage_filter: Optional[str] = None
     if pipeline_stage is not None and pipeline_stage.strip():
         stage_filter = parse_pipeline_stage_filter(pipeline_stage)
@@ -332,8 +327,7 @@ async def list_exams(
         needs_student = (
             scope is not None or kutir_id is not None or
             cluster_id is not None or district_id is not None or
-            (search is not None and search.strip() != "") or
-            dob_from is not None or dob_to is not None
+            (search is not None and search.strip() != "")
         )
         if needs_student:
             q = q.join(Student, StudentExam.student_id == Student.id)
@@ -370,10 +364,8 @@ async def list_exams(
                 (Student.phone.ilike(term)) |
                 (Student.father_name.ilike(term))
             )
-        if dob_from is not None:
-            q = q.where(Student.dob.is_not(None), Student.dob >= dob_from)
-        if dob_to is not None:
-            q = q.where(Student.dob.is_not(None), Student.dob <= dob_to)
+        if exam_type_id is not None:
+            q = q.where(StudentExam.exam_type_id == exam_type_id)
         return q
 
     count_q = _apply_filters(select(func.count()).select_from(StudentExam))
@@ -402,6 +394,7 @@ async def admission_funnel(
     area_id: Optional[int] = Query(None),
     district_id: Optional[int] = Query(None),
     zone_id: Optional[int] = Query(None),
+    exam_type_id: Optional[int] = Query(None, description="Filter by exam type (lookup id)"),
     db: AsyncSession = Depends(get_db),
     scope: Optional[set[int]] = Depends(get_scope),
 ):
@@ -446,6 +439,8 @@ async def admission_funnel(
                 q = q.where(Kutir.cluster_id == cluster_id)
 
     q = q.where(StudentExam.school_start_year == school_start_year)
+    if exam_type_id is not None:
+        q = q.where(StudentExam.exam_type_id == exam_type_id)
     row = (await db.execute(q)).one()
     return AdmissionFunnelOut(
         school_start_year=school_start_year,
@@ -486,6 +481,7 @@ async def admission_funnel_by_kutir(
     area_id: Optional[int] = Query(None),
     district_id: Optional[int] = Query(None),
     zone_id: Optional[int] = Query(None),
+    exam_type_id: Optional[int] = Query(None, description="Filter by exam type (lookup id)"),
     db: AsyncSession = Depends(get_db),
     scope: Optional[set[int]] = Depends(get_scope),
 ):
@@ -519,6 +515,8 @@ async def admission_funnel_by_kutir(
             elif cluster_id:
                 q = q.where(Kutir.cluster_id == cluster_id)
     q = q.where(StudentExam.school_start_year == school_start_year)
+    if exam_type_id is not None:
+        q = q.where(StudentExam.exam_type_id == exam_type_id)
     q = q.group_by(Kutir.id, Kutir.name)
     eligible_sum = func.coalesce(func.sum(cast(StudentExam.eligible, Integer)), 0)
     admitted_sum = func.coalesce(func.sum(cast(StudentExam.admitted, Integer)), 0)
@@ -641,6 +639,7 @@ async def _registered_counts_by_entity(
     zone_id: Optional[int],
     scope: Optional[set[int]],
     admission_class: Optional[int],
+    exam_type_id: Optional[int],
 ) -> dict[int, int]:
     """Distinct students with exam_year = school year, grouped by child geo entity."""
     q = select(
@@ -659,14 +658,18 @@ async def _registered_counts_by_entity(
     if row_level == "district" and zone_id is None and district_id is None:
         q = q.join(District, Area.district_id == District.id)
     q = q.where(Student.exam_year == school_start_year)
-    if admission_class is not None:
+    if admission_class is not None or exam_type_id is not None:
+        exam_conditions = [
+            StudentExam.student_id == Student.id,
+            StudentExam.school_start_year == school_start_year,
+        ]
+        if admission_class is not None:
+            exam_conditions.append(StudentExam.admission_class == admission_class)
+        if exam_type_id is not None:
+            exam_conditions.append(StudentExam.exam_type_id == exam_type_id)
         exam_match = (
             select(StudentExam.student_id)
-            .where(
-                StudentExam.student_id == Student.id,
-                StudentExam.school_start_year == school_start_year,
-                StudentExam.admission_class == admission_class,
-            )
+            .where(*exam_conditions)
             .correlate(Student)
             .exists()
         )
@@ -696,6 +699,7 @@ async def admission_funnel_by_entity(
         None,
         description="When 5 or 8, filter exam stages and registered to that admission class",
     ),
+    exam_type_id: Optional[int] = Query(None, description="Filter by exam type (lookup id)"),
     db: AsyncSession = Depends(get_db),
     scope: Optional[set[int]] = Depends(get_scope),
 ):
@@ -739,6 +743,8 @@ async def admission_funnel_by_entity(
     q = q.where(StudentExam.school_start_year == school_start_year)
     if admission_class is not None:
         q = q.where(StudentExam.admission_class == admission_class)
+    if exam_type_id is not None:
+        q = q.where(StudentExam.exam_type_id == exam_type_id)
     q = q.group_by(id_col, name_col)
     eligible_sum = func.coalesce(func.sum(cast(StudentExam.eligible, Integer)), 0)
     admitted_sum = func.coalesce(func.sum(cast(StudentExam.admitted, Integer)), 0)
@@ -759,6 +765,7 @@ async def admission_funnel_by_entity(
         zone_id=zone_id,
         scope=scope,
         admission_class=admission_class,
+        exam_type_id=exam_type_id,
     )
     return [
         AdmissionFunnelEntityRowOut(

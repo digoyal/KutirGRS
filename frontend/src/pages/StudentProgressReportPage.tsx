@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ReportPageShell, RowCountBadge } from "@parivaar/ui";
+import { ReportPageShell, ReportTable, RowCountBadge, type ReportCol } from "@parivaar/ui";
 import { listProgressPaged, type StudentProgress, type ProgressStatus } from "../api/admissions";
 import { listStudentsPaged, type Student } from "../api/students";
 import { ReportPageHeader } from "../components/ReportPageHeader";
@@ -9,7 +9,7 @@ import { progressField, progressFieldLabel } from "../constants/progressFields";
 import { STATUS_BADGES, STATUS_LABELS } from "../constants/progressStatus";
 import { countActiveFilters } from "../utils/geoFilters";
 import { formatAcademicYear } from "../utils/academicYear";
-import { progressJourneyRows } from "../utils/progressTrack";
+import { progressJourneyRows, type ProgressJourneyRow } from "../utils/progressTrack";
 import { studentLabel } from "../utils/studentLabel";
 
 function formatMarkPct(m: number): string {
@@ -52,60 +52,94 @@ function StatusCell({ status, show }: { status: ProgressStatus; show: boolean })
   );
 }
 
-function JourneyTable({ progress }: { progress: StudentProgress }) {
-  const rows = useMemo(() => progressJourneyRows(progress), [progress]);
-  const hdr: React.CSSProperties = {
-    padding: "9px 12px",
-    textAlign: "left",
-    fontWeight: 600,
-    color: "var(--badge-blue-fg)",
-    borderBottom: "2px solid var(--badge-blue-bg)",
-    whiteSpace: "nowrap",
+function journeyRowTdStyle(
+  row: ProgressJourneyRow,
+  extra?: React.CSSProperties,
+): React.CSSProperties {
+  return {
+    ...(row.isCurrentClass ? { background: "var(--status-success-bg)" } : undefined),
+    ...extra,
   };
-  const cell: React.CSSProperties = {
-    padding: "9px 12px",
-    borderBottom: "1px solid var(--border)",
-    fontVariantNumeric: "tabular-nums",
-  };
+}
+
+const JOURNEY_COLUMNS: ReportCol<ProgressJourneyRow>[] = [
+  {
+    key: "academic_year",
+    label: progressFieldLabel("academic_year"),
+    sortable: false,
+    render: (row) => formatAcademicYear(row.academicYearStart),
+    csvValue: (row) => formatAcademicYear(row.academicYearStart),
+    tdStyle: (row) => journeyRowTdStyle(row),
+  },
+  {
+    key: "class_in_year",
+    label: progressFieldLabel("class_in_year"),
+    sortable: false,
+    render: (row) => classColumnLabel(row.classNum),
+    csvValue: (row) => classColumnLabel(row.classNum),
+    tdStyle: (row) => journeyRowTdStyle(row, { fontWeight: row.isCurrentClass ? 700 : 400 }),
+  },
+  {
+    key: "marks",
+    label: "Marks",
+    sortable: false,
+    render: (row) => (row.marksPct != null ? formatMarkPct(row.marksPct) : "—"),
+    csvValue: (row) => (row.marksPct != null ? formatMarkPct(row.marksPct) : ""),
+    tdStyle: (row) =>
+      journeyRowTdStyle(row, { textAlign: "right", fontVariantNumeric: "tabular-nums" }),
+  },
+  {
+    key: "status",
+    label: progressFieldLabel("status"),
+    sortable: false,
+    render: () => null,
+    csvValue: () => "",
+    tdStyle: (row) => journeyRowTdStyle(row),
+  },
+];
+
+function JourneyReportTable({
+  progress,
+  rows,
+  studentLabelText,
+}: {
+  progress: StudentProgress;
+  rows: ProgressJourneyRow[];
+  studentLabelText: string;
+}) {
+  const columns = useMemo((): ReportCol<ProgressJourneyRow>[] => {
+    return JOURNEY_COLUMNS.map((col) =>
+      col.key === "status"
+        ? {
+            ...col,
+            render: (row) => (
+              <StatusCell status={progress.status} show={row.isCurrentClass} />
+            ),
+            csvValue: (row) =>
+              row.isCurrentClass ? (STATUS_LABELS[progress.status] ?? progress.status) : "",
+          }
+        : col,
+    );
+  }, [progress.status]);
+
+  const exportFilename = `student-progress-${progress.student_id ?? "journey"}`;
 
   return (
-    <div style={{ overflowX: "auto", width: "100%" }}>
-      <table style={{ width: "100%", minWidth: 360, borderCollapse: "collapse", fontSize: "0.875rem" }}>
-        <thead>
-          <tr style={{ background: "var(--badge-blue-bg)" }}>
-            <th style={hdr}>{progressFieldLabel("academic_year")}</th>
-            <th style={hdr}>{progressFieldLabel("class_in_year")}</th>
-            <th style={{ ...hdr, textAlign: "right" }}>Marks</th>
-            <th style={hdr}>{progressFieldLabel("status")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr
-              key={row.classNum}
-              style={{
-                background: row.isCurrentClass
-                  ? "var(--status-success-bg)"
-                  : i % 2 === 0
-                    ? "var(--bg-card)"
-                    : "var(--bg-input)",
-              }}
-            >
-              <td style={cell}>{formatAcademicYear(row.academicYearStart)}</td>
-              <td style={{ ...cell, fontWeight: row.isCurrentClass ? 700 : 400 }}>
-                {classColumnLabel(row.classNum)}
-              </td>
-              <td style={{ ...cell, textAlign: "right" }}>
-                {row.marksPct != null ? formatMarkPct(row.marksPct) : "—"}
-              </td>
-              <td style={cell}>
-                <StatusCell status={progress.status} show={row.isCurrentClass} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ReportTable
+      columns={columns}
+      data={rows}
+      rowKey={(row) => row.classNum}
+      tableLayout="fixed"
+      exportFilename={exportFilename}
+      printTitle="Student Progress"
+      exportSubtitle={studentLabelText}
+      exportColumnLabels={[
+        progressFieldLabel("academic_year"),
+        progressFieldLabel("class_in_year"),
+        "Marks",
+        progressFieldLabel("status"),
+      ]}
+    />
   );
 }
 
@@ -303,7 +337,13 @@ export default function StudentProgressReportPage() {
         ) : undefined
       }
     >
-      {progress && journeyRows.length > 0 ? <JourneyTable progress={progress} /> : null}
+      {progress && journeyRows.length > 0 && selectedStudent ? (
+        <JourneyReportTable
+          progress={progress}
+          rows={journeyRows}
+          studentLabelText={studentLabel(selectedStudent)}
+        />
+      ) : null}
       {noProgressRecord ? (
         <p style={{ fontSize: "0.875rem", marginTop: 12 }}>
           <Link to="/admissions" style={{ color: "var(--badge-blue-fg)", marginRight: 12 }}>

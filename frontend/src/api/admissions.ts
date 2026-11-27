@@ -143,6 +143,7 @@ export async function getAdmissionFunnel(params: {
   area_id?: number;
   district_id?: number;
   zone_id?: number;
+  exam_type_id?: number;
 }): Promise<AdmissionFunnel> {
   const { data } = await api.get("/student-exams/funnel", { params });
   return data;
@@ -160,6 +161,7 @@ export async function getAdmissionFunnelByKutir(params: {
   area_id?: number;
   district_id?: number;
   zone_id?: number;
+  exam_type_id?: number;
 }): Promise<AdmissionFunnelKutirRow[]> {
   const { data } = await api.get("/student-exams/funnel-by-kutir", { params });
   return data;
@@ -179,6 +181,7 @@ export async function getAdmissionFunnelByEntity(params: {
   school_start_year: number;
   entity_level: AdmissionFunnelEntityLevel;
   admission_class?: number;
+  exam_type_id?: number;
   kutir_id?: number;
   cluster_id?: number;
   area_id?: number;
@@ -295,8 +298,7 @@ export interface ExamsListParams {
   district_id?: number;
   pipeline_stage?: Exclude<PipelineStageFilter, "">;
   search?: string;
-  dob_from?: string;
-  dob_to?: string;
+  exam_type_id?: number;
   limit?: number;
   offset?: number;
 }

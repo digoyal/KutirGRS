@@ -61,8 +61,7 @@ export default function AdmissionsPage() {
     kutir?: FilterId;
     search?: string;
     pipeline_stage?: PipelineStageFilter;
-    dob_from?: string;
-    dob_to?: string;
+    exam_type_id?: FilterId;
     page?: number;
   }>(STORAGE_KEY);
 
@@ -79,10 +78,8 @@ export default function AdmissionsPage() {
   const [filterPipelineStage, setFilterPipelineStage] = useState<PipelineStageFilter>(
     saved?.pipeline_stage ?? "",
   );
-  const [filterDobFrom, setFilterDobFrom] = useState(saved?.dob_from ?? "");
-  const [filterDobTo, setFilterDobTo] = useState(saved?.dob_to ?? "");
-  const dobRangeInvalid = Boolean(
-    filterDobFrom && filterDobTo && filterDobTo < filterDobFrom,
+  const [filterExamTypeId, setFilterExamTypeId] = useState<FilterId>(
+    saved?.exam_type_id ?? "",
   );
   const [searchQuery, setSearchQuery] = useState(saved?.search ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState(saved?.search ?? "");
@@ -102,12 +99,10 @@ export default function AdmissionsPage() {
       filterCluster,
       filterKutir,
       filterPipelineStage,
-      filterDobFrom,
-      filterDobTo,
+      filterExamTypeId,
       debouncedSearch,
       page,
     ],
-    enabled: !dobRangeInvalid,
     queryFn: () => listExamsPaged({
       school_start_year: year,
       district_id: filterDistrict !== "" ? filterDistrict : undefined,
@@ -115,8 +110,7 @@ export default function AdmissionsPage() {
       kutir_id:    filterKutir    !== "" ? filterKutir    : undefined,
       pipeline_stage: filterPipelineStage || undefined,
       search: debouncedSearch || undefined,
-      dob_from: filterDobFrom || undefined,
-      dob_to: filterDobTo || undefined,
+      exam_type_id: filterExamTypeId !== "" ? filterExamTypeId : undefined,
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
     }),
@@ -207,8 +201,7 @@ export default function AdmissionsPage() {
       cluster: filterCluster,
       kutir: filterKutir,
       pipeline_stage: filterPipelineStage,
-      dob_from: filterDobFrom,
-      dob_to: filterDobTo,
+      exam_type_id: filterExamTypeId,
       search: searchQuery,
       page,
     });
@@ -497,8 +490,7 @@ export default function AdmissionsPage() {
       kutir_id: filterKutir !== "" ? filterKutir : undefined,
       pipeline_stage: filterPipelineStage || undefined,
       search: debouncedSearch || undefined,
-      dob_from: filterDobFrom || undefined,
-      dob_to: filterDobTo || undefined,
+      exam_type_id: filterExamTypeId !== "" ? filterExamTypeId : undefined,
       limit: exportFetchLimit(examTotal),
       offset: 0,
     });
@@ -509,8 +501,7 @@ export default function AdmissionsPage() {
     filterCluster,
     filterKutir,
     filterPipelineStage,
-    filterDobFrom,
-    filterDobTo,
+    filterExamTypeId,
     debouncedSearch,
     examTotal,
   ]);
@@ -526,13 +517,6 @@ export default function AdmissionsPage() {
     marginBottom: 4,
   };
   const filterFieldStyle: React.CSSProperties = { flex: "0 0 auto", minWidth: 0 };
-  const dobInputStyle: React.CSSProperties = {
-    ...filterSelectStyle,
-    padding: "6px 1.35rem 6px 8px",
-    width: 132,
-    maxWidth: "min(132px, 38vw)",
-  };
-
   return (
     <div className="grs-page" style={{ padding: "24px 28px" }}>
       <GrsTable<StudentExam>
@@ -543,11 +527,7 @@ export default function AdmissionsPage() {
         pagination={{ page, pageSize: PAGE_SIZE, total: examTotal, onPageChange: setPage }}
         rowKey={(exam) => String(exam.id)}
         isLoading={isLoading}
-        emptyMessage={
-          dobRangeInvalid
-            ? "DOB From must be on or before DOB To."
-            : `No admissions for ${formatAcademicYear(year)}.`
-        }
+        emptyMessage={`No admissions for ${formatAcademicYear(year)}.`}
         searchable
         searchPlaceholder="Search student..."
         externalSearch={searchQuery}
@@ -558,8 +538,7 @@ export default function AdmissionsPage() {
           filterCluster,
           filterKutir,
           filterPipelineStage,
-          filterDobFrom,
-          filterDobTo,
+          filterExamTypeId,
         )}
         filters={
           <GeoFilterBar
@@ -595,32 +574,22 @@ export default function AdmissionsPage() {
                   </select>
                 </div>
                 <div style={filterFieldStyle}>
-                  <label style={filterLabelStyle}>DOB from</label>
-                  <input
-                    type="date"
-                    className="top-kutirs-date"
-                    aria-label="DOB from"
-                    value={filterDobFrom}
-                    onChange={(e) => {
-                      setFilterDobFrom(e.target.value);
+                  <label style={filterLabelStyle}>Exam type</label>
+                  <select
+                    value={filterExamTypeId}
+                    onChange={e => {
+                      const v = e.target.value;
+                      setFilterExamTypeId(v === "" ? "" : Number(v));
                       setPage(1);
                     }}
-                    style={dobInputStyle}
-                  />
-                </div>
-                <div style={filterFieldStyle}>
-                  <label style={filterLabelStyle}>DOB to</label>
-                  <input
-                    type="date"
-                    className="top-kutirs-date"
-                    aria-label="DOB to"
-                    value={filterDobTo}
-                    onChange={(e) => {
-                      setFilterDobTo(e.target.value);
-                      setPage(1);
-                    }}
-                    style={dobInputStyle}
-                  />
+                    aria-label="Exam type"
+                    style={{ ...filterSelectStyle, width: 168, maxWidth: "min(168px, 42vw)" }}
+                  >
+                    <option value="">All</option>
+                    {examTypes.map(t => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
                 </div>
               </>
             }

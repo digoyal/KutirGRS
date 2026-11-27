@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ReportPageShell, RowCountBadge } from "@parivaar/ui";
+import { ReportPageShell, ReportTable, RowCountBadge, type ReportCol } from "@parivaar/ui";
 import {
   listZones,
   listDistricts,
@@ -18,13 +18,14 @@ import {
   type TopKutirsGeoLevel,
   type TopKutirsReport,
 } from "../api/visits";
-import { ReportCsvPrintActions, ReportPageHeader } from "../components/ReportPageHeader";
+import { ReportPageHeader } from "../components/ReportPageHeader";
 import { countActiveFilters } from "../utils/geoFilters";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const yearStart = () => `${new Date().getFullYear()}-01-01`;
 
 type FilterId = number | "";
+type RankedKutirRow = TopKutirsReport["rows"][number];
 
 /** Default filter control (From/To and shared label chrome). */
 const defaultControlStyle: React.CSSProperties = {
@@ -88,72 +89,96 @@ const geoLabelStyle: React.CSSProperties = {
   marginBottom: 4,
 };
 
+const districtColWidth = { width: "5.5rem", minWidth: "5rem", maxWidth: "6.5rem" };
+const centerNumStyle = { textAlign: "center" as const, fontVariantNumeric: "tabular-nums" as const };
+const districtTdStyle: React.CSSProperties = {
+  color: "var(--text-secondary)",
+  fontSize: "0.82rem",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+};
+
 function stars(n: number) {
   const full = Math.round(n);
   return "★".repeat(full) + "☆".repeat(5 - full);
 }
 
-function reportColumns(report: TopKutirsReport): string[] {
-  return [
-    ...(report.show_district ? ["District"] : []),
-    ...(report.show_cluster ? ["Cluster"] : []),
-    "Kutir Name",
-    "Num Visits",
-    "Avg Performance",
-  ];
-}
-
-function reportRowValues(report: TopKutirsReport, r: TopKutirsReport["rows"][number]): string[] {
-  return [
-    ...(report.show_district ? [r.district_name ?? ""] : []),
-    ...(report.show_cluster ? [r.cluster_name ?? ""] : []),
-    r.kutir_name,
-    String(r.num_visits),
-    r.avg_performance.toFixed(2),
-  ];
-}
-
-function exportCSV(report: TopKutirsReport) {
-  const hdr = reportColumns(report);
-  const rows = report.rows.map((r) => reportRowValues(report, r));
-  const csv = [hdr, ...rows]
-    .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-    .join("\n");
-  const a = document.createElement("a");
-  a.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
-  const prefix = report.title.startsWith("Bottom") ? "bottom10_kutirs" : "top10_kutirs";
-  a.download = `${prefix}_${report.level}_${report.geo_id}_${report.date_from}_${report.date_to}.csv`;
-  a.click();
-}
-
-function printReport(report: TopKutirsReport) {
-  const w = window.open("", "_blank");
-  if (!w) return;
-  const thStyle =
-    "border:1px solid #ccc;padding:6px 10px;font-size:12px;background:#eef2fb;text-align:left;font-weight:600";
-  const tdStyle = "border:1px solid #e5e7eb;padding:6px 10px;font-size:12px";
-  const cols = reportColumns(report);
-  const ths = cols.map((c) => `<th style="${thStyle}">${c}</th>`).join("");
-  const trs = report.rows
-    .map((r, i) => {
-      const cells = reportRowValues(report, r)
-        .map((v) => `<td style="${tdStyle}">${v}</td>`)
-        .join("");
-      return `<tr style="background:${i % 2 === 0 ? "#ffffff" : "#f9fafb"}">${cells}</tr>`;
-    })
-    .join("");
-  w.document.write(
-    `<html><head><title>${report.title}</title></head><body style="font-family:sans-serif;padding:20px">` +
-      `<h2 style="margin:0 0 8px">${report.title}</h2>` +
-      `<p style="color:#6b7280;font-size:12px;margin:0 0 16px">${report.date_from} → ${report.date_to}</p>` +
-      `<table style="border-collapse:collapse;width:100%">` +
-      `<thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>` +
-      `<p style="color:#6b7280;font-size:12px;margin-top:12px">${report.rows.length} records</p>` +
-      `</body></html>`,
+function buildReportColumns(report: TopKutirsReport): ReportCol<RankedKutirRow>[] {
+  const cols: ReportCol<RankedKutirRow>[] = [];
+  if (report.show_district) {
+    cols.push({
+      key: "district",
+      label: "District",
+      sortable: true,
+      sortValue: (r) => r.district_name ?? "",
+      render: (r) => r.district_name ?? "—",
+      tdStyle: districtTdStyle,
+      ...districtColWidth,
+    });
+  }
+  if (report.show_cluster) {
+    cols.push({
+      key: "cluster",
+      label: "Cluster",
+      sortable: true,
+      sortValue: (r) => r.cluster_name ?? "",
+      render: (r) => r.cluster_name ?? "—",
+      tdStyle: districtTdStyle,
+      ...districtColWidth,
+    });
+  }
+  cols.push(
+    {
+      key: "kutir_name",
+      label: "Kutir Name",
+      sortable: true,
+      sortValue: (r) => r.kutir_name,
+      render: (r) => (
+        <Link
+          to={`/kutirs/${r.kutir_id}`}
+          style={{
+            color: "var(--badge-amber-fg)",
+            textDecoration: "none",
+            fontWeight: 600,
+          }}
+        >
+          {r.kutir_name}
+        </Link>
+      ),
+      csvValue: (r) => r.kutir_name,
+    },
+    {
+      key: "num_visits",
+      label: "Num Visits",
+      sortable: true,
+      sortValue: (r) => r.num_visits,
+      render: (r) => r.num_visits,
+      tdStyle: centerNumStyle,
+    },
+    {
+      key: "avg_performance",
+      label: "Avg Performance",
+      sortable: true,
+      sortValue: (r) => r.avg_performance,
+      render: (r) => (
+        <>
+          <span style={{ color: "var(--star-active)" }}>{stars(r.avg_performance)}</span>
+          <span
+            style={{
+              fontSize: "0.78rem",
+              color: "var(--text-secondary)",
+              marginLeft: 6,
+            }}
+          >
+            {r.avg_performance.toFixed(2)}
+          </span>
+        </>
+      ),
+      csvValue: (r) => r.avg_performance.toFixed(2),
+    },
   );
-  w.document.close();
-  w.focus();
-  w.print();
+  return cols;
 }
 
 export default function TopKutirsReportPage({ rank = "top" }: { rank?: KutirsRank }) {
@@ -212,6 +237,19 @@ export default function TopKutirsReportPage({ rank = "top" }: { rank?: KutirsRan
     enabled,
   });
 
+  const tableColumns = useMemo(
+    () => (report ? buildReportColumns(report) : []),
+    [report],
+  );
+
+  const exportFilename = useMemo(() => {
+    if (!report) return undefined;
+    const prefix = report.title.startsWith("Bottom") ? "bottom10_kutirs" : "top10_kutirs";
+    return `${prefix}_${report.level}_${report.geo_id}_${report.date_from}_${report.date_to}`;
+  }, [report]);
+
+  const exportSubtitle = report ? `${report.date_from} → ${report.date_to}` : undefined;
+
   function onLevelChange(next: TopKutirsGeoLevel) {
     setLevel(next);
     setZoneId("");
@@ -237,32 +275,9 @@ export default function TopKutirsReportPage({ rank = "top" }: { rank?: KutirsRan
   const promptLevel =
     level === "zone" ? "zone" : level === "district" ? "zone and district" : "zone, district, and cluster";
 
-  const hdrCol: React.CSSProperties = {
-    padding: "9px 12px",
-    textAlign: "left",
-    fontWeight: 600,
-    color: "var(--badge-amber-fg)",
-    borderBottom: "2px solid #fbd38d",
-  };
-  const cell: React.CSSProperties = {
-    padding: "9px 12px",
-    borderBottom: "1px solid var(--border)",
-  };
-
   return (
     <ReportPageShell
-      header={
-        <ReportPageHeader
-          title={report?.title ?? fallbackTitle}
-          actions={
-            <ReportCsvPrintActions
-              disabled={!report}
-              onExport={() => report && exportCSV(report)}
-              onPrint={() => report && printReport(report)}
-            />
-          }
-        />
-      }
+      header={<ReportPageHeader title={report?.title ?? fallbackTitle} />}
       filters={
         <>
         <div style={geoFieldStyle}>
@@ -388,71 +403,14 @@ export default function TopKutirsReportPage({ rank = "top" }: { rank?: KutirsRan
           {rank === "bottom" ? "bottom" : "top"} 10 kutirs by average performance.
         </p>
       ) : report && !isLoading && report.rows.length > 0 ? (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
-            <thead>
-              <tr style={{ background: "var(--badge-amber-bg)" }}>
-                {report.show_district && <th style={hdrCol}>District</th>}
-                {report.show_cluster && <th style={hdrCol}>Cluster</th>}
-                <th style={hdrCol}>Kutir Name</th>
-                <th style={{ ...hdrCol, textAlign: "center" }}>Num Visits</th>
-                <th style={hdrCol}>Avg Performance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.rows.map((r, i) => (
-                <tr
-                  key={r.kutir_id}
-                  style={{ background: i % 2 === 0 ? "var(--bg-card)" : "var(--badge-amber-bg)" }}
-                >
-                  {report.show_district && (
-                    <td style={{ ...cell, color: "var(--text-secondary)", fontSize: "0.82rem" }}>
-                      {r.district_name ?? "—"}
-                    </td>
-                  )}
-                  {report.show_cluster && (
-                    <td style={{ ...cell, color: "var(--text-secondary)", fontSize: "0.82rem" }}>
-                      {r.cluster_name ?? "—"}
-                    </td>
-                  )}
-                  <td style={cell}>
-                    <Link
-                      to={`/kutirs/${r.kutir_id}`}
-                      style={{
-                        color: "var(--badge-amber-fg)",
-                        textDecoration: "none",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {r.kutir_name}
-                    </Link>
-                  </td>
-                  <td
-                    style={{
-                      ...cell,
-                      textAlign: "center",
-                      fontVariantNumeric: "tabular-nums",
-                    }}
-                  >
-                    {r.num_visits}
-                  </td>
-                  <td style={cell}>
-                    <span style={{ color: "var(--star-active)" }}>{stars(r.avg_performance)}</span>
-                    <span
-                      style={{
-                        fontSize: "0.78rem",
-                        color: "var(--text-secondary)",
-                        marginLeft: 6,
-                      }}
-                    >
-                      {r.avg_performance.toFixed(2)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ReportTable
+          columns={tableColumns}
+          data={report.rows}
+          rowKey={(r) => r.kutir_id}
+          exportFilename={exportFilename}
+          printTitle={report.title}
+          exportSubtitle={exportSubtitle}
+        />
       ) : null}
     </ReportPageShell>
   );

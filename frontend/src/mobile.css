@@ -154,6 +154,49 @@
 
 /* Report filter bar layout: @parivaar/ui/report-shell.css (main.tsx) */
 
+/* Kutirs type report — zone + district stay on one row on phone (override report-shell stack). */
+@media (max-width: 640px) {
+  .kutirs-type-report-page .grs-report-filters .grs-fbar.grs-form .grs-filter-controls {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .kutirs-type-report-page .grs-report-filters .grs-fbar.grs-form .grs-filter-controls > .kutirs-type-report-filter-field {
+    flex: 1 1 0 !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+
+}
+
+.kutirs-type-report-page .summary-report-pies {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+@media (min-width: 641px) {
+  .kutirs-type-report-page .summary-report-pies {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: stretch;
+    gap: 12px 16px;
+    overflow-x: auto;
+    overflow-y: visible;
+  }
+
+  .kutirs-type-report-page .summary-report-pies > * {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
+}
+
 @media (max-width: 640px) {
   /*
    * iOS Safari zooms the viewport when a focused text control is <16px.
@@ -671,6 +714,21 @@
   flex-shrink: 0;
   font-size: 0.75rem;
   color: var(--text-secondary);
+}
+.reports-hub-section-body {
+  min-width: 0;
+}
+.reports-hub-subsection {
+  min-width: 0;
+}
+.reports-hub-subsection-title {
+  margin: 0;
+  padding: 10px 16px 4px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 .reports-hub-links {
   list-style: none;

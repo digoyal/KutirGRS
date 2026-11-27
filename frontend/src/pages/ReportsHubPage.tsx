@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { REPORT_SECTIONS } from "../constants/reportsRegistry";
+import { REPORT_SECTIONS, type ReportLink } from "../constants/reportsRegistry";
 
 const pageStyle: React.CSSProperties = {
   padding: "24px 28px",
@@ -8,6 +8,20 @@ const pageStyle: React.CSSProperties = {
   boxSizing: "border-box",
   minWidth: 0,
 };
+
+function ReportLinks({ reports }: { reports: ReportLink[] }) {
+  return (
+    <ul className="reports-hub-links">
+      {reports.map((r) => (
+        <li key={r.path}>
+          <Link to={r.path} className="reports-hub-link">
+            {r.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function ReportsHubPage() {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
@@ -42,15 +56,17 @@ export default function ReportsHubPage() {
                 </span>
               </button>
               {open && (
-                <ul className="reports-hub-links">
-                  {section.reports.map((r) => (
-                    <li key={r.path}>
-                      <Link to={r.path} className="reports-hub-link">
-                        {r.label}
-                      </Link>
-                    </li>
+                <div className="reports-hub-section-body">
+                  {section.subsections?.map((sub) => (
+                    <div key={sub.title} className="reports-hub-subsection">
+                      <h3 className="reports-hub-subsection-title">{sub.title}</h3>
+                      <ReportLinks reports={sub.reports} />
+                    </div>
                   ))}
-                </ul>
+                  {section.reports && section.reports.length > 0 && (
+                    <ReportLinks reports={section.reports} />
+                  )}
+                </div>
               )}
             </section>
           );

@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ReportPageShell, RowCountBadge } from "@parivaar/ui";
+import { ReportPageShell, ReportTable, RowCountBadge, type ReportCol } from "@parivaar/ui";
 import api from "../api/client";
 import {
   getAdmissionFunnelByEntity,
+  listExamTypes,
   listExams,
   type AdmissionFunnelEntityLevel,
   type AdmissionFunnelEntityRow,
@@ -25,6 +26,7 @@ import { listKutirs, type Kutir as KutirListItem } from "../api/kutirs";
 import { STAGES, FUNNEL_STAGE_LABELS } from "../components/admissions-pipeline";
 import { ReportPageHeader } from "../components/ReportPageHeader";
 import { countActiveFilters, type FilterId } from "../utils/geoFilters";
+import { studentLabel } from "../utils/studentLabel";
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -88,120 +90,117 @@ function entityFunnelToRows(rows: AdmissionFunnelEntityRow[]): FunnelRow[] {
   });
 }
 
-function FunnelTable({
+const funnelNumStyle: React.CSSProperties = {
+  textAlign: "center",
+  fontVariantNumeric: "tabular-nums",
+};
+
+function funnelConvLabel(r: FunnelRow): string {
+  return r.registered > 0 ? `${Math.round((r.admitted / r.registered) * 100)}%` : "—";
+}
+
+function FunnelReportTable({
   rows,
   totals,
   columnLabel,
+  year,
 }: {
   rows: FunnelRow[];
   totals: ReportStageCounts;
   columnLabel: string;
+  year: number;
 }) {
-  const numCol: React.CSSProperties = {
-    padding: "9px 12px",
-    textAlign: "center",
-    borderBottom: "1px solid var(--border)",
-    fontVariantNumeric: "tabular-nums",
-  };
-  const hdrCol: React.CSSProperties = {
-    padding: "9px 12px",
-    textAlign: "center",
-    fontWeight: 600,
-    color: "var(--badge-blue-fg)",
-    borderBottom: "2px solid var(--badge-blue-bg)",
-  };
+  const columns = useMemo((): ReportCol<FunnelRow>[] => {
+    const stageCols: ReportCol<FunnelRow>[] = REPORT_FUNNEL_COLUMNS.map((s) => ({
+      key: s.key,
+      label: s.label,
+      sortable: true,
+      sortValue: (r) => r[s.key],
+      render: (r) => {
+        const v = r[s.key];
+        const highlight = (s.key === "selected" || s.key === "admitted") && v > 0;
+        return (
+          <span
+            style={{
+              color: highlight ? "var(--status-success-fg)" : undefined,
+              fontWeight: highlight ? 700 : 400,
+            }}
+          >
+            {v}
+          </span>
+        );
+      },
+      csvValue: (r) => String(r[s.key]),
+      tdStyle: funnelNumStyle,
+    }));
+    return [
+      {
+        key: "entity",
+        label: columnLabel,
+        sortable: true,
+        sortValue: (r) => r.entity.name,
+        render: (r) =>
+          r.entity.level === "kutir" ? (
+            <Link
+              to={`/kutirs/${r.entity.id}`}
+              style={{ color: "var(--badge-blue-fg)", textDecoration: "none", fontWeight: 600 }}
+            >
+              {r.entity.name}
+            </Link>
+          ) : (
+            <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{r.entity.name}</span>
+          ),
+        csvValue: (r) => r.entity.name,
+        tdStyle: { textAlign: "left" },
+      },
+      ...stageCols,
+      {
+        key: "conv",
+        label: "Conv. %",
+        sortable: true,
+        sortValue: (r) => (r.registered > 0 ? (r.admitted / r.registered) * 100 : -1),
+        render: (r) => funnelConvLabel(r),
+        csvValue: (r) => funnelConvLabel(r),
+        tdStyle: funnelNumStyle,
+      },
+    ];
+  }, [columnLabel]);
+
+  const exportFooterRow = useMemo(() => {
+    const conv =
+      totals.registered > 0 ? `${Math.round((totals.admitted / totals.registered) * 100)}%` : "—";
+    return [
+      "Total",
+      ...REPORT_FUNNEL_COLUMNS.map((s) => String(totals[s.key])),
+      conv,
+    ];
+  }, [totals]);
+
+  const footer = (
+    <tr>
+      <td style={{ textAlign: "left", fontWeight: 700 }}>Total</td>
+      {REPORT_FUNNEL_COLUMNS.map((s) => (
+        <td key={s.key} style={{ ...funnelNumStyle, fontWeight: 700 }}>
+          {totals[s.key]}
+        </td>
+      ))}
+      <td style={{ ...funnelNumStyle, fontWeight: 700 }}>{exportFooterRow[exportFooterRow.length - 1]}</td>
+    </tr>
+  );
+
+  const exportSubtitle = `School year ${year}-${String(year + 1).slice(2)}`;
 
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
-        <thead>
-          <tr style={{ background: "var(--badge-blue-bg)" }}>
-            <th style={{ ...hdrCol, textAlign: "left" }}>{columnLabel}</th>
-            {REPORT_FUNNEL_COLUMNS.map((s) => (
-              <th key={s.key} style={hdrCol}>
-                {s.label}
-              </th>
-            ))}
-            <th style={hdrCol}>Conv. %</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={`${r.entity.level}-${r.entity.id}`} style={{ background: i % 2 === 0 ? "var(--bg-card)" : "var(--bg-input)" }}>
-              <td style={{ padding: "9px 12px", borderBottom: "1px solid var(--border)" }}>
-                {r.entity.level === "kutir" ? (
-                  <Link
-                    to={`/kutirs/${r.entity.id}`}
-                    style={{ color: "var(--badge-blue-fg)", textDecoration: "none", fontWeight: 600 }}
-                  >
-                    {r.entity.name}
-                  </Link>
-                ) : (
-                  <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{r.entity.name}</span>
-                )}
-              </td>
-              {REPORT_FUNNEL_COLUMNS.map((s) => {
-                const v = r[s.key];
-                const highlight = (s.key === "selected" || s.key === "admitted") && v > 0;
-                return (
-                  <td
-                    key={s.key}
-                    style={{
-                      ...numCol,
-                      color: highlight ? "var(--status-success-fg)" : undefined,
-                      fontWeight: highlight ? 700 : 400,
-                    }}
-                  >
-                    {v}
-                  </td>
-                );
-              })}
-              <td style={numCol}>
-                {r.registered > 0 ? `${Math.round((r.admitted / r.registered) * 100)}%` : "—"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr style={{ background: "var(--badge-blue-bg)", fontWeight: 700 }}>
-            <td
-              style={{
-                padding: "9px 12px",
-                borderTop: "2px solid var(--badge-blue-bg)",
-                color: "var(--badge-blue-fg)",
-              }}
-            >
-              Total
-            </td>
-            {REPORT_FUNNEL_COLUMNS.map((s) => (
-              <td
-                key={s.key}
-                style={{
-                  ...numCol,
-                  borderTop: "2px solid var(--badge-blue-bg)",
-                  fontWeight: 700,
-                  color: "var(--text-primary)",
-                }}
-              >
-                {totals[s.key]}
-              </td>
-            ))}
-            <td
-              style={{
-                ...numCol,
-                borderTop: "2px solid var(--badge-blue-bg)",
-                fontWeight: 700,
-                color: "var(--text-primary)",
-              }}
-            >
-              {totals.registered > 0
-                ? `${Math.round((totals.admitted / totals.registered) * 100)}%`
-                : "—"}
-            </td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+    <ReportTable
+      columns={columns}
+      data={rows}
+      rowKey={(r) => `${r.entity.level}-${r.entity.id}`}
+      footer={footer}
+      exportFilename={`admission-funnel-${year}-${String(year + 1).slice(2)}`}
+      printTitle="Admission Funnel"
+      exportSubtitle={exportSubtitle}
+      exportFooterRow={exportFooterRow}
+    />
   );
 }
 
@@ -276,89 +275,151 @@ function useAdmittedRows(year: number) {
       return kA - kB;
     });
 
-  function exportCSV() {
-    const rows = admitted.map((e) => {
-      const s = studentMap.get(e.student_id);
-      const school = schoolMap.get(e.admitted_school_id!);
-      const kutir = kutirMap.get(s?.kutir_id ?? 0);
-      return [
-        e.student_id,
-        s ? `${s.first_name} ${s.last_name}` : "",
-        kutir?.name ?? "",
-        school?.name ?? "",
-        school?.school_type ?? "",
-        e.application_number ?? "",
-        e.roll_number ?? "",
-      ];
-    });
-    const hdr = ["ID", "Student", "Kutir", "School", "Type", "Application #", "Roll #"];
-    const csv = [hdr, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `admitted_${year}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  return { admitted, studentMap, kutirMap, schoolMap, isLoading, error, exportCSV };
+  return { admitted, studentMap, kutirMap, schoolMap, isLoading, error };
 }
 
-function AdmittedTable({
+function AdmittedReportTable({
   admitted,
   studentMap,
   kutirMap,
   schoolMap,
+  year,
 }: {
   admitted: StudentExam[];
   studentMap: Map<number, Student>;
   kutirMap: Map<number, Kutir>;
   schoolMap: Map<number, School>;
+  year: number;
 }) {
+  const columns = useMemo((): ReportCol<StudentExam>[] => {
+    const secondaryCell: React.CSSProperties = {
+      fontSize: "0.82rem",
+      color: "var(--text-secondary)",
+    };
+    return [
+      {
+        key: "student",
+        label: "Student",
+        sortable: true,
+        sortValue: (e) => {
+          const s = studentMap.get(e.student_id);
+          return studentLabel(s, String(e.student_id));
+        },
+        render: (e) => {
+          const s = studentMap.get(e.student_id);
+          return (
+            <Link
+              to={`/students/${e.student_id}`}
+              style={{ color: "var(--status-success-fg)", textDecoration: "none", fontWeight: 600 }}
+            >
+              {studentLabel(s, `#${e.student_id}`)}
+            </Link>
+          );
+        },
+        csvValue: (e) => {
+          const s = studentMap.get(e.student_id);
+          return studentLabel(s, String(e.student_id));
+        },
+      },
+      {
+        key: "kutir",
+        label: "Kutir",
+        sortable: true,
+        sortValue: (e) => {
+          const s = studentMap.get(e.student_id);
+          const kutir = kutirMap.get(s?.kutir_id ?? 0);
+          return kutir?.name ?? "";
+        },
+        render: (e) => {
+          const s = studentMap.get(e.student_id);
+          const kutir = kutirMap.get(s?.kutir_id ?? 0);
+          return kutir ? (
+            <Link
+              to={`/kutirs/${kutir.id}`}
+              style={{ color: "var(--badge-blue-fg)", textDecoration: "none" }}
+            >
+              {kutir.name}
+            </Link>
+          ) : (
+            "—"
+          );
+        },
+        csvValue: (e) => {
+          const s = studentMap.get(e.student_id);
+          const kutir = kutirMap.get(s?.kutir_id ?? 0);
+          return kutir?.name ?? "";
+        },
+        tdStyle: secondaryCell,
+      },
+      {
+        key: "school",
+        label: "Admitted School",
+        sortable: true,
+        sortValue: (e) => schoolMap.get(e.admitted_school_id!)?.name ?? "",
+        render: (e) => {
+          const school = schoolMap.get(e.admitted_school_id!);
+          return (
+            <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+              {school?.name ?? `#${e.admitted_school_id}`}
+            </span>
+          );
+        },
+        csvValue: (e) => schoolMap.get(e.admitted_school_id!)?.name ?? "",
+      },
+      {
+        key: "school_type",
+        label: "Type",
+        sortable: true,
+        sortValue: (e) => schoolMap.get(e.admitted_school_id!)?.school_type ?? "",
+        render: (e) => {
+          const school = schoolMap.get(e.admitted_school_id!);
+          return school ? (
+            <span
+              style={{
+                background: "var(--badge-blue-bg)",
+                color: "var(--badge-blue-fg)",
+                borderRadius: 4,
+                padding: "2px 7px",
+                fontSize: "0.75rem",
+                fontWeight: 600,
+              }}
+            >
+              {school.school_type}
+            </span>
+          ) : null;
+        },
+        csvValue: (e) => schoolMap.get(e.admitted_school_id!)?.school_type ?? "",
+      },
+      {
+        key: "application_number",
+        label: "App #",
+        sortable: true,
+        sortValue: (e) => e.application_number ?? "",
+        render: (e) => e.application_number ?? "—",
+        csvValue: (e) => e.application_number ?? "",
+        tdStyle: secondaryCell,
+      },
+      {
+        key: "roll_number",
+        label: "Roll #",
+        sortable: true,
+        sortValue: (e) => e.roll_number ?? "",
+        render: (e) => e.roll_number ?? "—",
+        csvValue: (e) => e.roll_number ?? "",
+        tdStyle: secondaryCell,
+      },
+    ];
+  }, [studentMap, kutirMap, schoolMap]);
+
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
-        <thead>
-          <tr style={{ background: "var(--status-success-bg)" }}>
-            {["Student", "Kutir", "Admitted School", "Type", "App #", "Roll #"].map((h) => (
-              <th key={h} style={{ padding: "9px 12px", textAlign: "left", fontWeight: 600, color: "var(--status-success-fg)", borderBottom: "2px solid var(--status-success-fg)" }}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {admitted.map((e, i) => {
-            const s = studentMap.get(e.student_id);
-            const kutir = kutirMap.get(s?.kutir_id ?? 0);
-            const school = schoolMap.get(e.admitted_school_id!);
-            return (
-              <tr key={e.id} style={{ background: i % 2 === 0 ? "var(--bg-card)" : "var(--status-success-bg)" }}>
-                <td style={{ padding: "9px 12px", borderBottom: "1px solid var(--border)" }}>
-                  <Link to={`/students/${e.student_id}`} style={{ color: "var(--status-success-fg)", textDecoration: "none", fontWeight: 600 }}>
-                    {s ? `${s.first_name} ${s.last_name}` : `#${e.student_id}`}
-                  </Link>
-                </td>
-                <td style={{ padding: "9px 12px", borderBottom: "1px solid var(--border)", fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-                  {kutir ? <Link to={`/kutirs/${kutir.id}`} style={{ color: "var(--badge-blue-fg)", textDecoration: "none" }}>{kutir.name}</Link> : "—"}
-                </td>
-                <td style={{ padding: "9px 12px", borderBottom: "1px solid var(--border)", fontWeight: 600, color: "var(--text-primary)" }}>
-                  {school?.name ?? `#${e.admitted_school_id}`}
-                </td>
-                <td style={{ padding: "9px 12px", borderBottom: "1px solid var(--border)" }}>
-                  {school && (
-                    <span style={{ background: "var(--badge-blue-bg)", color: "var(--badge-blue-fg)", borderRadius: 4, padding: "2px 7px", fontSize: "0.75rem", fontWeight: 600 }}>
-                      {school.school_type}
-                    </span>
-                  )}
-                </td>
-                <td style={{ padding: "9px 12px", borderBottom: "1px solid var(--border)", fontSize: "0.82rem", color: "var(--text-secondary)" }}>{e.application_number ?? "—"}</td>
-                <td style={{ padding: "9px 12px", borderBottom: "1px solid var(--border)", fontSize: "0.82rem", color: "var(--text-secondary)" }}>{e.roll_number ?? "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <ReportTable
+      columns={columns}
+      data={admitted}
+      rowKey={(e) => e.id}
+      exportFilename={`admitted_${year}`}
+      printTitle="Admitted Students"
+      exportSubtitle={`School year ${year}-${String(year + 1).slice(2)}`}
+    />
   );
 }
 
@@ -405,6 +466,7 @@ type AdmissionClassFilter = "" | 5 | 8;
 export function AdmissionFunnelReportPage() {
   const [year, setYear] = useState(CURRENT_YEAR);
   const [admissionClass, setAdmissionClass] = useState<AdmissionClassFilter>("");
+  const [examTypeId, setExamTypeId] = useState<FilterId>("");
   const [level, setLevel] = useState<FunnelEntityLevel>("district");
   const [zoneId, setZoneId] = useState<FilterId>("");
   const [districtId, setDistrictId] = useState<FilterId>("");
@@ -431,6 +493,10 @@ export function AdmissionFunnelReportPage() {
   const { data: kutirs = [] } = useQuery<KutirListItem[]>({
     queryKey: ["kutirs-funnel", { limit: 500 }],
     queryFn: () => listKutirs({ limit: 500 }),
+  });
+  const { data: examTypes = [] } = useQuery({
+    queryKey: ["exam-types"],
+    queryFn: () => listExamTypes(),
   });
 
   const districtsInZone = useMemo(
@@ -474,6 +540,7 @@ export function AdmissionFunnelReportPage() {
       school_start_year: year,
       entity_level: level,
       ...(admissionClass !== "" ? { admission_class: admissionClass } : {}),
+      ...(examTypeId !== "" ? { exam_type_id: Number(examTypeId) } : {}),
     };
     if (level === "zone" && zoneId !== "") return { ...base, zone_id: Number(zoneId) };
     if (level === "district" && districtId !== "") return { ...base, district_id: Number(districtId) };
@@ -481,7 +548,7 @@ export function AdmissionFunnelReportPage() {
     if (level === "cluster" && clusterId !== "") return { ...base, cluster_id: Number(clusterId) };
     if (level === "kutir" && kutirId !== "") return { ...base, kutir_id: Number(kutirId) };
     return base;
-  }, [year, admissionClass, level, zoneId, districtId, areaId, clusterId, kutirId]);
+  }, [year, admissionClass, examTypeId, level, zoneId, districtId, areaId, clusterId, kutirId]);
 
   const { data: funnelByEntity = [], isLoading, isFetching, error } = useQuery({
     queryKey: ["admission-funnel-report-by-entity", funnelParams],
@@ -680,12 +747,32 @@ export function AdmissionFunnelReportPage() {
               <option value="8">8th</option>
             </select>
           </div>
+          <div style={funnelGeoFieldStyle}>
+            <label style={funnelLabelStyle}>Exam type</label>
+            <select
+              value={examTypeId === "" ? "" : String(examTypeId)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setExamTypeId(v === "" ? "" : Number(v));
+              }}
+              aria-label="Exam type"
+              style={funnelControlStyle}
+            >
+              <option value="">All</option>
+              {examTypes.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <SchoolYearSelect year={year} setYear={setYear} />
         </>
       }
       activeFilterCount={countActiveFilters(
-        year,
+        year !== CURRENT_YEAR ? year : "",
         admissionClass,
+        examTypeId,
         zoneId,
         showDistrict ? districtId : "",
         showArea ? areaId : "",
@@ -715,7 +802,12 @@ export function AdmissionFunnelReportPage() {
           Choose entity level and {promptParts.join(", ")} to see the admission funnel for the school year.
         </p>
       ) : funnelRows.length > 0 ? (
-        <FunnelTable rows={funnelRows} totals={funnelTotals} columnLabel={funnelColumnLabel} />
+        <FunnelReportTable
+          rows={funnelRows}
+          totals={funnelTotals}
+          columnLabel={funnelColumnLabel}
+          year={year}
+        />
       ) : null}
     </ReportPageShell>
   );
@@ -723,35 +815,11 @@ export function AdmissionFunnelReportPage() {
 
 export function AdmittedStudentsReportPage() {
   const [year, setYear] = useState(CURRENT_YEAR);
-  const { admitted, studentMap, kutirMap, schoolMap, isLoading, error, exportCSV } = useAdmittedRows(year);
+  const { admitted, studentMap, kutirMap, schoolMap, isLoading, error } = useAdmittedRows(year);
 
   return (
     <ReportPageShell
-      header={
-        <ReportPageHeader
-          title="Admitted Students"
-          actions={
-            <button
-              type="button"
-              onClick={exportCSV}
-              disabled={admitted.length === 0}
-              style={{
-                background: "var(--status-success-bg)",
-                color: "var(--status-success-fg)",
-                border: "1px solid var(--status-success-fg)",
-                borderRadius: 6,
-                padding: "6px 14px",
-                cursor: admitted.length === 0 ? "not-allowed" : "pointer",
-                fontSize: "0.82rem",
-                fontWeight: 600,
-                opacity: admitted.length === 0 ? 0.45 : 1,
-              }}
-            >
-              ↓ Export CSV
-            </button>
-          }
-        />
-      }
+      header={<ReportPageHeader title="Admitted Students" />}
       filters={<SchoolYearSelect year={year} setYear={setYear} />}
       activeFilterCount={countActiveFilters(year !== CURRENT_YEAR ? year : "")}
       isLoading={isLoading}
@@ -770,11 +838,12 @@ export function AdmittedStudentsReportPage() {
       }
     >
       {admitted.length > 0 ? (
-        <AdmittedTable
+        <AdmittedReportTable
           admitted={admitted}
           studentMap={studentMap}
           kutirMap={kutirMap}
           schoolMap={schoolMap}
+          year={year}
         />
       ) : null}
     </ReportPageShell>

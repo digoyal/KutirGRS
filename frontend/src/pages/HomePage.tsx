@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getAdmissionFunnel } from "../api/admissions";
+import { getAdmissionFunnel, listExamTypes } from "../api/admissions";
 import { listKutirsPaged } from "../api/kutirs";
 import { listStudentsPaged } from "../api/students";
 import { listVisitsPaged } from "../api/visits";
 import { STAGES, FUNNEL_STAGE_LABELS, type StageKey } from "../components/admissions-pipeline";
 import { FunnelBar, type FunnelStage } from "../components/FunnelBar";
 import { useAuth } from "../context/AuthContext";
+import { type FilterId } from "../utils/geoFilters";
 
 const FUNNEL_COLORS: Record<StageKey, string> = {
   eligible: "var(--badge-sky-fg)",
@@ -64,28 +66,22 @@ function Card({ label, value, sub, color, bg, icon }: StatCard) {
   );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        fontSize: "0.7rem",
-        fontWeight: 700,
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
-        color: "var(--link-color)",
-        borderBottom: "2px solid var(--badge-blue-bg)",
-        paddingBottom: 6,
-        marginBottom: 16,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
+const funnelFilterSelectStyle: React.CSSProperties = {
+  fontSize: "1rem",
+  padding: "8px 10px",
+  borderRadius: 6,
+  border: "1px solid var(--border)",
+  background: "var(--bg-input, var(--bg-card))",
+  color: "var(--text-primary)",
+  minHeight: 40,
+  width: 168,
+  maxWidth: "min(168px, 42vw)",
+};
 
 export default function HomePage() {
   const { user } = useAuth();
   const currentYear = new Date().getFullYear();
+  const [examTypeId, setExamTypeId] = useState<FilterId>("");
 
   const { data: studentTotal = 0 } = useQuery({
     queryKey: ["home-student-count"],
@@ -102,9 +98,18 @@ export default function HomePage() {
     queryFn: async () => (await listVisitsPaged({ limit: 1 })).total,
   });
 
+  const { data: examTypes = [] } = useQuery({
+    queryKey: ["exam-types"],
+    queryFn: () => listExamTypes(),
+  });
+
   const { data: funnel } = useQuery({
-    queryKey: ["admission-funnel", currentYear],
-    queryFn: () => getAdmissionFunnel({ school_start_year: currentYear }),
+    queryKey: ["admission-funnel", currentYear, examTypeId],
+    queryFn: () =>
+      getAdmissionFunnel({
+        school_start_year: currentYear,
+        ...(examTypeId !== "" ? { exam_type_id: Number(examTypeId) } : {}),
+      }),
   });
 
   // Same stages as Reports Summary / admissions-pipeline STAGES
@@ -176,7 +181,60 @@ export default function HomePage() {
           boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
         }}
       >
-        <SectionTitle>Admission Funnel — {currentYear}</SectionTitle>
+        <div
+          style={{
+            borderBottom: "2px solid var(--badge-blue-bg)",
+            paddingBottom: 6,
+            marginBottom: 16,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "flex-end",
+              justifyContent: "space-between",
+              gap: 12,
+            }}
+          >
+            <div
+              style={{
+                fontSize: "0.7rem",
+                fontWeight: 700,
+                letterSpacing: "0.08em",
+                textTransform: "uppercase",
+                color: "var(--link-color)",
+              }}
+            >
+              Admission Funnel — {currentYear}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <label
+                htmlFor="home-funnel-exam-type"
+                style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-secondary)" }}
+              >
+                Exam type
+              </label>
+              <select
+                id="home-funnel-exam-type"
+                value={examTypeId === "" ? "" : String(examTypeId)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setExamTypeId(v === "" ? "" : Number(v));
+                }}
+                aria-label="Exam type"
+                style={funnelFilterSelectStyle}
+              >
+                <option value="">All</option>
+                {examTypes.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
         {!funnel || funnel.total === 0 ? (
           <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>No exam records for {currentYear} yet.</p>
         ) : (
