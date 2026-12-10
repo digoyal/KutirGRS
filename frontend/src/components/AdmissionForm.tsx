@@ -74,6 +74,7 @@ import {
 } from "./admissions-pipeline";
 import { formatAcademicYear } from "../utils/academicYear";
 import { classesForTrack, getMark } from "../utils/progressTrack";
+import { AdmissionDocumentTabs } from "./AdmissionDocumentTabs";
 
 /** Add-mode student picker: year + admission class prefix before name. */
 function admissionStudentPickerLabel(
@@ -445,6 +446,11 @@ interface AdmissionFormProps {
   onAdmitBlockMsg?: (msg: string | null) => void;
   /** Called after a successful pipeline stage toggle (e.g. clear stale save errors). */
   onPipelineStageChange?: () => void;
+  /** Saved exam id (edit/view/detail); required for PDF download and scan upload. */
+  applicationFormScan?: string | null;
+  onApplicationFormScanUploaded?: (scanPath: string) => void;
+  admitCardScan?: string | null;
+  onAdmitCardScanUploaded?: (scanPath: string) => void;
 }
 
 export function AdmissionForm({
@@ -458,6 +464,10 @@ export function AdmissionForm({
   admitBlockMsg,
   onAdmitBlockMsg,
   onPipelineStageChange,
+  applicationFormScan,
+  onApplicationFormScanUploaded,
+  admitCardScan,
+  onAdmitCardScanUploaded,
 }: AdmissionFormProps) {
   const readOnly = mode === "view";
   const isAdd = mode === "add";
@@ -776,24 +786,20 @@ export function AdmissionForm({
           (s) => (s as { district_id?: number }).district_id === schoolDistrictFilter,
         );
 
+  const stageFlags = admissionStageFlags(form);
+  const applicationTabEnabled = form.applied === true;
+  const admitCardTabEnabled = form.admit_card === true;
+
   const pipelineExam = {
     ...form,
+    ...stageFlags,
     id: currentExamId ?? 0,
     school_id: null,
     scores: [],
+    application_form_scan: applicationFormScan ?? null,
     created_at: "",
     updated_at: "",
   } as StudentExam;
-
-  const stageFlags = useMemo(() => admissionStageFlags(form), [
-    form.eligible,
-    form.applied,
-    form.admit_card,
-    form.appeared,
-    form.result_declared,
-    form.selected,
-    form.admitted,
-  ]);
   const show = (field: Parameters<typeof pipelineFieldVisible>[1]) =>
     pipelineFieldVisible(stageFlags, field);
   const showExamBasics = show("exam_type");
@@ -1026,6 +1032,15 @@ export function AdmissionForm({
             <span style={valueStyle}>{noAdmitReason ? noAdmitReason.reason : "—"}</span>
           </section>
         )}
+
+        <AdmissionDocumentTabs
+          applied={applicationTabEnabled}
+          admitCard={admitCardTabEnabled}
+          examId={currentExamId}
+          applicationFormScan={applicationFormScan}
+          admitCardScan={admitCardScan}
+          readOnly
+        />
       </div>
     );
   }
@@ -1664,6 +1679,17 @@ export function AdmissionForm({
           </select>
         </section>
       )}
+
+      <AdmissionDocumentTabs
+        applied={applicationTabEnabled}
+        admitCard={admitCardTabEnabled}
+        examId={currentExamId}
+        applicationFormScan={applicationFormScan}
+        admitCardScan={admitCardScan}
+        readOnly={readOnly}
+        onApplicationScanUploaded={onApplicationFormScanUploaded}
+        onAdmitCardScanUploaded={onAdmitCardScanUploaded}
+      />
 
       {admitBlockMsg && (
         <div

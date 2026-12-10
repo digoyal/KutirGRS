@@ -3,6 +3,7 @@ Students, StudentExams, StudentExamScores, StudentProgress
 """
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
+from fastapi.responses import Response as StarletteResponse
 from sqlalchemy import select, delete, func, Integer, cast, text
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError, ProgrammingError
@@ -15,7 +16,10 @@ from app.models.students import (
 )
 from app.models.kutirs import Kutir
 from app.models.geo import Cluster, Area, District
-from app.models.lookups import Subject
+from app.models.lookups import Subject, ExamType, ExamCategory, Category
+from app.models.geo import ExamCenter
+from app.admission_admit_card_pdf import build_admission_admit_card_pdf
+from app.admission_application_form_pdf import build_admission_application_pdf
 from app.schemas.students import (
     StudentCreate, StudentUpdate, StudentOut,
     StudentExamCreate, StudentExamUpdate, StudentExamOut, AdmissionFunnelOut,
@@ -996,6 +1000,194 @@ async def update_exam(
     loaded = await _load_student_exam(db, id)
     if not loaded:
         raise HTTPException(500, "StudentExam not found after update")
+    return loaded
+
+
+def _academic_year_label(school_start_year: int) -> str:
+    end = school_start_year + 1
+    return f"{school_start_year}-{str(end)[-2:]}"
+
+
+def _require_exam_applied(exam: StudentExam) -> None:
+    if not exam.applied:
+        raise HTTPException(
+            400,
+            "Application form actions require the Applied pipeline stage.",
+        )
+
+
+def _require_exam_admit_card(exam: StudentExam) -> None:
+    if not exam.admit_card:
+        raise HTTPException(
+            400,
+            "Admit card actions require the Admin Card Downloaded pipeline stage.",
+        )
+
+
+_ALLOWED_APPLICATION_SCAN_EXT = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
+_ALLOWED_ADMIT_CARD_SCAN_EXT = _ALLOWED_APPLICATION_SCAN_EXT
+
+
+async def _exam_application_form_context(
+    db: AsyncSession, exam: StudentExam
+) -> tuple[Student, dict]:
+    student = await db.get(Student, exam.student_id)
+    if not student:
+        raise HTTPException(404, "Student not found")
+    kutir_name = None
+    if student.kutir_id:
+        kutir = await db.get(Kutir, student.kutir_id)
+        kutir_name = kutir.name if kutir else None
+    exam_type_name = None
+    if exam.exam_type_id:
+        et = await db.get(ExamType, exam.exam_type_id)
+        exam_type_name = et.name if et else None
+    exam_category_name = None
+    if exam.exam_category_id:
+        ec = await db.get(ExamCategory, exam.exam_category_id)
+        exam_category_name = ec.name if ec else None
+    exam_center_name = None
+    if exam.exam_center_id:
+        center = await db.get(ExamCenter, exam.exam_center_id)
+        exam_center_name = center.name if center else None
+    category_name = None
+    if student.category_id:
+        cat = await db.get(Category, student.category_id)
+        category_name = cat.name if cat else None
+    return student, {
+        "kutir_name": kutir_name,
+        "exam_type_name": exam_type_name,
+        "exam_category_name": exam_category_name,
+        "exam_center_name": exam_center_name,
+        "category_name": category_name,
+    }
+
+
+@router.get(
+    "/student-exams/{id}/application-form.pdf",
+    tags=["Student Exams"],
+)
+async def download_admission_application_form(
+    id: int,
+    db: AsyncSession = Depends(get_db),
+    scope: Optional[set[int]] = Depends(get_scope),
+):
+    obj = await _load_student_exam(db, id)
+    if not obj:
+        raise HTTPException(404, "StudentExam not found")
+    await _require_student_in_scope(db, obj.student_id, scope, detail="StudentExam not found")
+    _require_exam_applied(obj)
+    student, ctx = await _exam_application_form_context(db, obj)
+    pdf_bytes = build_admission_application_pdf(
+        obj,
+        student,
+        kutir_name=ctx["kutir_name"],
+        exam_type_name=ctx["exam_type_name"],
+        exam_category_name=ctx["exam_category_name"],
+        exam_center_name=ctx["exam_center_name"],
+        category_name=ctx["category_name"],
+        academic_year_label=_academic_year_label(obj.school_start_year),
+    )
+    filename = f"admission-application-{id}.pdf"
+    return StarletteResponse(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post(
+    "/student-exams/{id}/application-form-scan",
+    response_model=StudentExamOut,
+    tags=["Student Exams"],
+)
+async def upload_admission_application_scan(
+    id: int,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    scope: Optional[set[int]] = Depends(get_scope),
+):
+    obj = await db.get(StudentExam, id)
+    if not obj:
+        raise HTTPException(404, "StudentExam not found")
+    await _require_student_in_scope(db, obj.student_id, scope, detail="StudentExam not found")
+    _require_exam_applied(obj)
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in _ALLOWED_APPLICATION_SCAN_EXT:
+        raise HTTPException(400, "File must be a JPEG, PNG, WebP, or PDF.")
+    filename = f"{uuid.uuid4()}{ext}"
+    dest = os.path.join(_media("admission_form_scans"), filename)
+    with open(dest, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    obj.application_form_scan = f"admission_form_scans/{filename}"
+    await db.commit()
+    loaded = await _load_student_exam(db, id)
+    if not loaded:
+        raise HTTPException(500, "StudentExam not found after upload")
+    return loaded
+
+
+@router.get(
+    "/student-exams/{id}/admit-card.pdf",
+    tags=["Student Exams"],
+)
+async def download_admission_admit_card(
+    id: int,
+    db: AsyncSession = Depends(get_db),
+    scope: Optional[set[int]] = Depends(get_scope),
+):
+    obj = await _load_student_exam(db, id)
+    if not obj:
+        raise HTTPException(404, "StudentExam not found")
+    await _require_student_in_scope(db, obj.student_id, scope, detail="StudentExam not found")
+    _require_exam_admit_card(obj)
+    student, ctx = await _exam_application_form_context(db, obj)
+    pdf_bytes = build_admission_admit_card_pdf(
+        obj,
+        student,
+        kutir_name=ctx["kutir_name"],
+        exam_type_name=ctx["exam_type_name"],
+        exam_category_name=ctx["exam_category_name"],
+        exam_center_name=ctx["exam_center_name"],
+        category_name=ctx["category_name"],
+        academic_year_label=_academic_year_label(obj.school_start_year),
+    )
+    filename = f"admission-admit-card-{id}.pdf"
+    return StarletteResponse(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post(
+    "/student-exams/{id}/admit-card-scan",
+    response_model=StudentExamOut,
+    tags=["Student Exams"],
+)
+async def upload_admission_admit_card_scan(
+    id: int,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    scope: Optional[set[int]] = Depends(get_scope),
+):
+    obj = await db.get(StudentExam, id)
+    if not obj:
+        raise HTTPException(404, "StudentExam not found")
+    await _require_student_in_scope(db, obj.student_id, scope, detail="StudentExam not found")
+    _require_exam_admit_card(obj)
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in _ALLOWED_ADMIT_CARD_SCAN_EXT:
+        raise HTTPException(400, "File must be a JPEG, PNG, WebP, or PDF.")
+    filename = f"{uuid.uuid4()}{ext}"
+    dest = os.path.join(_media("admit_card_scans"), filename)
+    with open(dest, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    obj.admit_card_scan = f"admit_card_scans/{filename}"
+    await db.commit()
+    loaded = await _load_student_exam(db, id)
+    if not loaded:
+        raise HTTPException(500, "StudentExam not found after upload")
     return loaded
 
 

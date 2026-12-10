@@ -412,7 +412,62 @@
 .visit-photo-upload-mobile {
   display: none;
 }
-.visit-photo-input-hidden {
+/* Admission document scans: Take photo + Upload file at all breakpoints */
+.student-doc-upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.student-doc-upload button {
+  font-size: max(16px, 0.875rem);
+  min-height: 44px;
+}
+
+/* Application / admit card scan preview: media left, download/print icons right */
+.student-doc-scan-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 220px;
+  padding: 12px;
+  background: var(--bg, #f9fafb);
+  box-sizing: border-box;
+  min-width: 0;
+}
+.student-doc-scan-preview-media {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.student-doc-scan-actions-wrap {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.student-doc-scan-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.student-doc-scan-actions-error {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--danger);
+  text-align: center;
+  max-width: 7rem;
+  word-break: break-word;
+}
+.visit-photo-input-hidden,
+.student-doc-input-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -538,6 +593,13 @@
   .visit-photo-upload-mobile button {
     width: 100%;
     min-height: 44px;
+  }
+  .student-doc-upload {
+    flex-direction: column;
+    width: 100%;
+  }
+  .student-doc-upload button {
+    width: 100%;
   }
 
   /* App shell uses full viewport width on phone (no centered #root column). */

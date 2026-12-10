@@ -59,6 +59,9 @@ class Student(Base, TimestampMixin):
     progress_records: Mapped[list["StudentProgress"]] = relationship(
         "StudentProgress", back_populates="student", cascade="all, delete-orphan"
     )
+    documents: Mapped[list["StudentDocument"]] = relationship(
+        "StudentDocument", back_populates="student", cascade="all, delete-orphan"
+    )
 
 
 # ── StudentExam ──────────────────────────────────────────────────────────────
@@ -110,7 +113,8 @@ class StudentExam(Base, TimestampMixin):
     )
 
     admission_class: Mapped[Optional[int]] = mapped_column(SmallInteger, nullable=True)  # 5 or 8
-
+    application_form_scan: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    admit_card_scan: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
 
     # Relationships
     student: Mapped[object] = relationship("Student", back_populates="exams")

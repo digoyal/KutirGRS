@@ -127,6 +127,8 @@ class StudentExamBase(BaseModel):
     roll_number: Optional[str] = None
     no_exam_reason_id: Optional[int] = None
     admission_class: Optional[int] = None  # 5 or 8
+    application_form_scan: Optional[str] = None
+    admit_card_scan: Optional[str] = None
 
 class StudentExamCreate(StudentExamBase):
     scores: list[ExamScoreCreate] = []

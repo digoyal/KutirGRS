@@ -42,6 +42,8 @@ export interface StudentExam {
   school?: SchoolMin;
   student?: { id: number; dob: string | null };
   admission_class: number | null;
+  application_form_scan?: string | null;
+  admit_card_scan?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -222,6 +224,44 @@ export async function updateExam(id: number, payload: Partial<StudentExamCreate>
 
 export async function deleteExam(id: number): Promise<void> {
   await api.delete(`/student-exams/${id}`);
+}
+
+export async function downloadAdmissionApplicationForm(examId: number): Promise<Blob> {
+  const { data } = await api.get(`/student-exams/${examId}/application-form.pdf`, {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function uploadAdmissionApplicationScan(
+  examId: number,
+  file: File,
+): Promise<StudentExam> {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await api.post(`/student-exams/${examId}/application-form-scan`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data;
+}
+
+export async function downloadAdmissionAdmitCard(examId: number): Promise<Blob> {
+  const { data } = await api.get(`/student-exams/${examId}/admit-card.pdf`, {
+    responseType: "blob",
+  });
+  return data;
+}
+
+export async function uploadAdmissionAdmitCardScan(
+  examId: number,
+  file: File,
+): Promise<StudentExam> {
+  const form = new FormData();
+  form.append("file", file);
+  const { data } = await api.post(`/student-exams/${examId}/admit-card-scan`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data;
 }
 
 export async function listProgress(params: {

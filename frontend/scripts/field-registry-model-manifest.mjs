@@ -76,6 +76,8 @@ export const FIELD_REGISTRY_MODEL_ENTITIES = [
       "student_id",
       "school_id",
       "admitted_school_id",
+      "application_form_scan",
+      "admit_card_scan",
     ],
     virtualRegistryKeys: ["district", "cluster", "kutir", "student", "dob", "school", "stage", "gender", "scores"],
   },

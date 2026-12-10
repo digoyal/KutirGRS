@@ -255,6 +255,8 @@ export default function AdmissionDetailPage() {
             studentName={studentName}
             studentKutirId={student?.kutir_id}
             currentExamId={exam.id}
+            applicationFormScan={exam.application_form_scan}
+            admitCardScan={exam.admit_card_scan}
           />
 
           <p
@@ -304,6 +306,20 @@ export default function AdmissionDetailPage() {
         currentExamId={exam.id}
         admitBlockMsg={admitBlockMsg}
         onAdmitBlockMsg={setAdmitBlockMsg}
+        applicationFormScan={exam.application_form_scan}
+        onApplicationFormScanUploaded={(scanPath) => {
+          qc.setQueryData(["admission", id], {
+            ...exam,
+            application_form_scan: scanPath || null,
+          });
+        }}
+        admitCardScan={exam.admit_card_scan}
+        onAdmitCardScanUploaded={(scanPath) => {
+          qc.setQueryData(["admission", id], {
+            ...exam,
+            admit_card_scan: scanPath || null,
+          });
+        }}
       />
     </FormPageShell>
   );
