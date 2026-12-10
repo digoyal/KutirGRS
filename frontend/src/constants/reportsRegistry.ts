@@ -39,6 +39,7 @@ export const REPORT_SECTIONS: ReportSection[] = [
       { path: "/reports/top-kutirs", label: "Top 10 Kutirs" },
       { path: "/reports/bottom-kutirs", label: "Bottom 10 Kutirs" },
       { path: "/reports/kutir-performance", label: "Kutir Performance" },
+      { path: "/reports/visit-detailed", label: "Visit Detailed" },
     ],
   },
 ];

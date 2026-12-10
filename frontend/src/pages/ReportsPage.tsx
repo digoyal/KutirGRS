@@ -259,8 +259,8 @@ function useAdmittedRows(year: number) {
   const { data: students = [] } = useStudents();
   const { data: schools = [] } = useSchools();
   const { data: exams = [], isLoading, error } = useQuery<StudentExam[]>({
-    queryKey: ["exams", year],
-    queryFn: () => listExams({ school_start_year: year }),
+    queryKey: ["exams-admitted-report", year],
+    queryFn: () => listExams({ school_start_year: year, admitted: true }),
   });
 
   const studentMap = new Map(students.map((s) => [s.id, s]));

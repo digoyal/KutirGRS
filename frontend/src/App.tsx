@@ -41,6 +41,7 @@ import {
 } from "./pages/LegacyReportsRedirect";
 import TopKutirsReportPage from "./pages/TopKutirsReportPage";
 import KutirPerformanceReportPage from "./pages/KutirPerformanceReportPage";
+import VisitDetailedReportPage from "./pages/VisitDetailedReportPage";
 import StudentProgressReportPage from "./pages/StudentProgressReportPage";
 import KutirsTypeReportPage from "./pages/KutirsTypeReportPage";
 import AdmissionDetailsReportPage from "./pages/AdmissionDetailsReportPage";
@@ -147,6 +148,7 @@ function AppRoutes() {
           <Route path="top-kutirs" element={<TopKutirsReportPage rank="top" />} />
           <Route path="bottom-kutirs" element={<TopKutirsReportPage rank="bottom" />} />
           <Route path="kutir-performance" element={<KutirPerformanceReportPage />} />
+          <Route path="visit-detailed" element={<VisitDetailedReportPage />} />
           <Route path="kutirs" element={<KutirsTypeReportPage />} />
         </Route>
       </Route>
