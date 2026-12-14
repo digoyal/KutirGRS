@@ -3,7 +3,7 @@ import React, { useState, useMemo, useRef, useCallback, type ReactNode } from "r
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { listStudentsPaged, deleteStudent, type Student } from "../api/students";
 import { listKutirs } from "../api/kutirs";
-import { listDistricts, listAreas, listClusters } from "../api/geo";
+import { listDistricts, listAreas, listClusters, listCategories, listSubCategories } from "../api/geo";
 import { useAuth } from "../context/AuthContext";
 import { grs } from "../styles/grs";
 import { GrsTable, type Col } from "../components/GrsTable";
@@ -37,6 +37,15 @@ const EXAM_YEAR_OPTIONS = Array.from({ length: 3 }, (_, i) => CURRENT_YEAR - 2 +
 type EnrichedStudent = Student & { docsCount: number; addedDate: string };
 
 type KutirLike = { id: number; name: string };
+type LookupLike = { id: number; name: string };
+
+function boolCol(get: (s: EnrichedStudent) => boolean): StudentColRenderer {
+  return {
+    render: (s) => (get(s) ? "Yes" : "—"),
+    csvValue: (s) => (get(s) ? "Yes" : "No"),
+    sortValue: (s) => (get(s) ? 1 : 0),
+  };
+}
 
 /** Cell/export/sort helpers keyed by STUDENTS_FIELDS.key — labels/order/visibility come from the registry. */
 type StudentColRenderer = {
@@ -49,7 +58,11 @@ function docCount(s: Student) {
   return [s.aadhaar, s.category_cert, s.birth_cert, s.residence_proof, s.medical].filter(Boolean).length;
 }
 
-function studentColRenderers(kutirMap: Map<number, KutirLike>): Record<string, StudentColRenderer> {
+function studentColRenderers(
+  kutirMap: Map<number, KutirLike>,
+  categoryMap: Map<number, LookupLike>,
+  subCategoryMap: Map<number, LookupLike>,
+): Record<string, StudentColRenderer> {
   const renderers: Record<string, StudentColRenderer> = {
     name: {
       render: (s) => (
@@ -59,6 +72,14 @@ function studentColRenderers(kutirMap: Map<number, KutirLike>): Record<string, S
       ),
       csvValue: (s) => studentLabel(s),
       sortValue: (s) => studentLabel(s).toLowerCase(),
+    },
+    first_name: {
+      render: (s) => s.first_name || "—",
+      csvValue: (s) => s.first_name ?? "",
+    },
+    last_name: {
+      render: (s) => s.last_name ?? "—",
+      csvValue: (s) => s.last_name ?? "",
     },
     exam_year: {
       render: (s) =>
@@ -84,6 +105,44 @@ function studentColRenderers(kutirMap: Map<number, KutirLike>): Record<string, S
       render: (s) => s.mother_name ?? "—",
       csvValue: (s) => s.mother_name ?? "",
     },
+    category: {
+      sortValue: (s) => {
+        const id = s.category_id ?? null;
+        return id != null ? (categoryMap.get(id)?.name ?? "") : "";
+      },
+      render: (s) => {
+        const id = s.category_id ?? null;
+        return id != null
+          ? <span style={{ fontSize: "0.82rem" }}>{categoryMap.get(id)?.name ?? "—"}</span>
+          : <span style={{ color: "var(--text-secondary)" }}>—</span>;
+      },
+      csvValue: (s) => {
+        const id = s.category_id ?? null;
+        return id != null ? (categoryMap.get(id)?.name ?? "") : "";
+      },
+    },
+    sub_category: {
+      sortValue: (s) => {
+        const id = s.sub_category_id ?? null;
+        return id != null ? (subCategoryMap.get(id)?.name ?? "") : "";
+      },
+      render: (s) => {
+        const id = s.sub_category_id ?? null;
+        return id != null
+          ? <span style={{ fontSize: "0.82rem" }}>{subCategoryMap.get(id)?.name ?? "—"}</span>
+          : <span style={{ color: "var(--text-secondary)" }}>—</span>;
+      },
+      csvValue: (s) => {
+        const id = s.sub_category_id ?? null;
+        return id != null ? (subCategoryMap.get(id)?.name ?? "") : "";
+      },
+    },
+    aadhaar: { ...boolCol((s) => s.aadhaar) },
+    category_cert: { ...boolCol((s) => s.category_cert) },
+    birth_cert: { ...boolCol((s) => s.birth_cert) },
+    residence_proof: { ...boolCol((s) => s.residence_proof) },
+    medical: { ...boolCol((s) => s.medical) },
+    photo: { ...boolCol((s) => Boolean(s.photo)) },
     docsCount: {
       render: (s) => (
         <span style={{
@@ -210,8 +269,21 @@ export default function StudentsPage() {
   });
   const { data: allAreas = [] } = useQuery({ queryKey: ["all-areas"], queryFn: () => listAreas() });
   const { data: allClusters = [] } = useQuery({ queryKey: ["all-clusters"], queryFn: () => listClusters() });
+  const { data: allCategories = [] } = useQuery({ queryKey: ["categories"], queryFn: listCategories });
+  const { data: allSubCategories = [] } = useQuery({
+    queryKey: ["sub-categories", "all"],
+    queryFn: () => listSubCategories(),
+  });
 
   const kutirMap = useMemo(() => new Map(allKutirs.map(k => [k.id, k])), [allKutirs]);
+  const categoryMap = useMemo(
+    () => new Map(allCategories.map((c) => [c.id, c])),
+    [allCategories],
+  );
+  const subCategoryMap = useMemo(
+    () => new Map(allSubCategories.map((sc) => [sc.id, sc])),
+    [allSubCategories],
+  );
   const scopedDistricts = scopeDistricts(allDistricts, user, unscoped, {
     areas: allAreas,
     clusters: allClusters,
@@ -269,7 +341,7 @@ export default function StudentsPage() {
   // List columns, labels, visibility, order, and CSV headers all come from STUDENTS_FIELDS.
   const { isVisible, orderedMetas } = useFieldConfig("students", STUDENTS_FIELDS);
   const columns = useMemo<Col<EnrichedStudent>[]>(() => {
-    const renderers = studentColRenderers(kutirMap);
+    const renderers = studentColRenderers(kutirMap, categoryMap, subCategoryMap);
     return orderedMetas
       .filter((m) => isVisible(m.key))
       .map((meta): Col<EnrichedStudent> => {
@@ -283,11 +355,14 @@ export default function StudentsPage() {
           sortValue: r.sortValue,
         };
       });
-  }, [orderedMetas, isVisible, kutirMap]);
+  }, [orderedMetas, isVisible, kutirMap, categoryMap, subCategoryMap]);
 
   const exportColumns = useMemo(
-    () => buildRegistryExportColumns(STUDENTS_FIELDS, studentColRenderers(kutirMap)),
-    [kutirMap],
+    () => buildRegistryExportColumns(
+      STUDENTS_FIELDS,
+      studentColRenderers(kutirMap, categoryMap, subCategoryMap),
+    ),
+    [kutirMap, categoryMap, subCategoryMap],
   );
 
   const getExportRows = useCallback(async () => {
