@@ -36,8 +36,45 @@ const EXAM_YEAR_OPTIONS = Array.from({ length: 3 }, (_, i) => CURRENT_YEAR - 2 +
 
 type EnrichedStudent = Student & { docsCount: number; addedDate: string };
 
-type KutirLike = { id: number; name: string };
+type KutirLike = { id: number; name: string; cluster_id: number; district_id: number | null };
 type LookupLike = { id: number; name: string };
+type ClusterLike = { id: number; name: string; area_id: number };
+type AreaLike = { id: number; district_id: number };
+
+function studentKutir(s: EnrichedStudent, kutirMap: Map<number, KutirLike>): KutirLike | undefined {
+  const kid = s.kutir_id ?? null;
+  return kid != null ? kutirMap.get(kid) : undefined;
+}
+
+/** District via kutir.district_id, else kutir → cluster → area → district (same as Kutirs list). */
+function studentDistrictName(
+  s: EnrichedStudent,
+  kutirMap: Map<number, KutirLike>,
+  districtMap: Map<number, LookupLike>,
+  clusterMap: Map<number, ClusterLike>,
+  areaMap: Map<number, AreaLike>,
+): string {
+  const kutir = studentKutir(s, kutirMap);
+  if (!kutir) return "";
+  if (kutir.district_id != null) {
+    return districtMap.get(kutir.district_id)?.name ?? "";
+  }
+  const cl = clusterMap.get(kutir.cluster_id);
+  if (!cl) return "";
+  const ar = areaMap.get(cl.area_id);
+  if (!ar) return "";
+  return districtMap.get(ar.district_id)?.name ?? "";
+}
+
+function studentClusterName(
+  s: EnrichedStudent,
+  kutirMap: Map<number, KutirLike>,
+  clusterMap: Map<number, LookupLike>,
+): string {
+  const kutir = studentKutir(s, kutirMap);
+  if (!kutir) return "";
+  return clusterMap.get(kutir.cluster_id)?.name ?? "";
+}
 
 function boolCol(get: (s: EnrichedStudent) => boolean): StudentColRenderer {
   return {
@@ -60,6 +97,9 @@ function docCount(s: Student) {
 
 function studentColRenderers(
   kutirMap: Map<number, KutirLike>,
+  districtMap: Map<number, LookupLike>,
+  clusterMap: Map<number, ClusterLike>,
+  areaMap: Map<number, AreaLike>,
   categoryMap: Map<number, LookupLike>,
   subCategoryMap: Map<number, LookupLike>,
 ): Record<string, StudentColRenderer> {
@@ -88,6 +128,26 @@ function studentColRenderers(
           : <span style={{ color: "var(--text-secondary)" }}>—</span>,
       csvValue: (s) => (s.exam_year != null ? formatAcademicYear(s.exam_year) : ""),
       sortValue: (s) => s.exam_year ?? -1,
+    },
+    district: {
+      sortValue: (s) => studentDistrictName(s, kutirMap, districtMap, clusterMap, areaMap).toLowerCase(),
+      render: (s) => {
+        const name = studentDistrictName(s, kutirMap, districtMap, clusterMap, areaMap);
+        return name
+          ? <span style={{ fontSize: "0.82rem" }}>{name}</span>
+          : <span style={{ color: "var(--text-secondary)" }}>—</span>;
+      },
+      csvValue: (s) => studentDistrictName(s, kutirMap, districtMap, clusterMap, areaMap),
+    },
+    cluster: {
+      sortValue: (s) => studentClusterName(s, kutirMap, clusterMap).toLowerCase(),
+      render: (s) => {
+        const name = studentClusterName(s, kutirMap, clusterMap);
+        return name
+          ? <span style={{ fontSize: "0.82rem" }}>{name}</span>
+          : <span style={{ color: "var(--text-secondary)" }}>—</span>;
+      },
+      csvValue: (s) => studentClusterName(s, kutirMap, clusterMap),
     },
     gender: {},
     phone: {
@@ -276,6 +336,18 @@ export default function StudentsPage() {
   });
 
   const kutirMap = useMemo(() => new Map(allKutirs.map(k => [k.id, k])), [allKutirs]);
+  const districtMap = useMemo(
+    () => new Map(allDistricts.map((d) => [d.id, d])),
+    [allDistricts],
+  );
+  const clusterMap = useMemo(
+    () => new Map(allClusters.map((c) => [c.id, c])),
+    [allClusters],
+  );
+  const areaMap = useMemo(
+    () => new Map(allAreas.map((a) => [a.id, a])),
+    [allAreas],
+  );
   const categoryMap = useMemo(
     () => new Map(allCategories.map((c) => [c.id, c])),
     [allCategories],
@@ -341,7 +413,9 @@ export default function StudentsPage() {
   // List columns, labels, visibility, order, and CSV headers all come from STUDENTS_FIELDS.
   const { isVisible, orderedMetas } = useFieldConfig("students", STUDENTS_FIELDS);
   const columns = useMemo<Col<EnrichedStudent>[]>(() => {
-    const renderers = studentColRenderers(kutirMap, categoryMap, subCategoryMap);
+    const renderers = studentColRenderers(
+      kutirMap, districtMap, clusterMap, areaMap, categoryMap, subCategoryMap,
+    );
     return orderedMetas
       .filter((m) => isVisible(m.key))
       .map((meta): Col<EnrichedStudent> => {
@@ -355,14 +429,16 @@ export default function StudentsPage() {
           sortValue: r.sortValue,
         };
       });
-  }, [orderedMetas, isVisible, kutirMap, categoryMap, subCategoryMap]);
+  }, [orderedMetas, isVisible, kutirMap, districtMap, clusterMap, areaMap, categoryMap, subCategoryMap]);
 
   const exportColumns = useMemo(
     () => buildRegistryExportColumns(
       STUDENTS_FIELDS,
-      studentColRenderers(kutirMap, categoryMap, subCategoryMap),
+      studentColRenderers(
+        kutirMap, districtMap, clusterMap, areaMap, categoryMap, subCategoryMap,
+      ),
     ),
-    [kutirMap, categoryMap, subCategoryMap],
+    [kutirMap, districtMap, clusterMap, areaMap, categoryMap, subCategoryMap],
   );
 
   const getExportRows = useCallback(async () => {

@@ -27,7 +27,7 @@ export const FIELD_REGISTRY_MODEL_ENTITIES = [
     modelRel: "backend/app/models/students.py",
     className: "Student",
     omitFromRegistryRequirement: ["id", "created_at", "updated_at"],
-    virtualRegistryKeys: ["name", "docsCount", "addedDate"],
+    virtualRegistryKeys: ["name", "docsCount", "addedDate", "district", "cluster"],
     columnRegistryKey: {
       created_at: "addedDate",
       category_id: "category",

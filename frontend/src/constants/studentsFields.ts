@@ -12,6 +12,8 @@ export const STUDENTS_FIELDS: FieldMeta[] = [
   { key: "first_name",        label: "First Name",           hideable: true,  defaultVisible: false },
   { key: "last_name",         label: "Last Name",            hideable: true,  defaultVisible: false },
   { key: "exam_year",         label: "Exam Year",            hideable: true,  defaultVisible: true  },
+  { key: "district",          label: "District",             hideable: true,  defaultVisible: true,  form: false },
+  { key: "cluster",           label: "Cluster",              hideable: true,  defaultVisible: true,  form: false },
   { key: "gender",            label: "Gender",               hideable: true,  defaultVisible: true  },
   { key: "phone",             label: "Phone",                hideable: true,  defaultVisible: true  },
   { key: "father_name",       label: "Father",               hideable: true,  defaultVisible: true  },
