@@ -4,7 +4,7 @@ Students, StudentExams, StudentExamScores, StudentProgress
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
 from fastapi.responses import Response as StarletteResponse
-from sqlalchemy import select, delete, func, Integer, cast, text
+from sqlalchemy import select, delete, func, Integer, cast, text, or_
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,11 +15,12 @@ from app.models.students import (
     Student, StudentExam, StudentExamScore, StudentProgress,
 )
 from app.models.kutirs import Kutir
-from app.models.geo import Cluster, Area, District
+from app.models.geo import Cluster, Area, District, Zone
 from app.models.lookups import Subject, ExamType, ExamCategory, Category
 from app.models.geo import ExamCenter
 from app.admission_admit_card_pdf import build_admission_admit_card_pdf
 from app.admission_application_form_pdf import build_admission_application_pdf
+from app.media_upload import read_bounded_scan_upload
 from app.schemas.students import (
     StudentCreate, StudentUpdate, StudentOut,
     StudentExamCreate, StudentExamUpdate, StudentExamOut, AdmissionFunnelOut,
@@ -155,7 +156,9 @@ async def list_students(
         if cluster_id:
             q = q.where(Kutir.cluster_id == cluster_id)
         elif district_id:
-            q = q.where(Area.district_id == district_id)
+            q = q.where(
+                or_(Kutir.district_id == district_id, Area.district_id == district_id)
+            )
         if gender:
             q = q.where(Student.gender == gender)
         if exam_year is not None:
@@ -548,12 +551,37 @@ async def admission_funnel_by_kutir(
 
 
 _FUNNEL_ROW_LEVEL: dict[str, str] = {
-    "zone": "district",
-    "district": "area",
-    "area": "cluster",
-    "cluster": "kutir",
+    "zone": "zone",
+    "district": "district",
+    "area": "area",
+    "cluster": "cluster",
     "kutir": "kutir",
 }
+
+
+def _join_funnel_row_geo(q, *, row_level: str, zone_id: Optional[int], district_id: Optional[int]):
+    """Ensure joins through kutir→zone so group_by id_col is valid for the report row level."""
+    if row_level == "zone":
+        return (
+            q.join(Cluster, Kutir.cluster_id == Cluster.id)
+            .join(Area, Cluster.area_id == Area.id)
+            .join(District, Area.district_id == District.id)
+            .join(Zone, District.zone_id == Zone.id)
+        )
+    if row_level == "district" and zone_id is None and district_id is None:
+        return (
+            q.join(Cluster, Kutir.cluster_id == Cluster.id)
+            .join(Area, Cluster.area_id == Area.id)
+            .join(District, Area.district_id == District.id)
+        )
+    if row_level == "area" and zone_id is None and district_id is None:
+        return (
+            q.join(Cluster, Kutir.cluster_id == Cluster.id)
+            .join(Area, Cluster.area_id == Area.id)
+        )
+    if row_level == "cluster" and zone_id is None and district_id is None:
+        return q.join(Cluster, Kutir.cluster_id == Cluster.id)
+    return q
 
 
 def _apply_funnel_geo_filters(
@@ -659,8 +687,9 @@ async def _registered_counts_by_entity(
         zone_id=zone_id,
         scope=scope,
     )
-    if row_level == "district" and zone_id is None and district_id is None:
-        q = q.join(District, Area.district_id == District.id)
+    q = _join_funnel_row_geo(
+        q, row_level=row_level, zone_id=zone_id, district_id=district_id
+    )
     q = q.where(Student.exam_year == school_start_year)
     if admission_class is not None or exam_type_id is not None:
         exam_conditions = [
@@ -710,20 +739,18 @@ async def admission_funnel_by_entity(
     """Pipeline stage counts grouped by the child geo entity for the selected report level."""
     if admission_class is not None and admission_class not in (5, 8):
         raise HTTPException(400, "admission_class must be 5, 8, or omitted")
-    leaf_id = {
-        "zone": zone_id,
-        "district": district_id,
-        "area": area_id,
-        "cluster": cluster_id,
-        "kutir": kutir_id,
-    }[entity_level]
-    if leaf_id is None:
-        raise HTTPException(
-            400,
-            f"Select a {entity_level} (pass {entity_level}_id) when entity_level is {entity_level}.",
-        )
+    if entity_level not in ("zone", "district", "area", "cluster"):
+        leaf_id = {
+            "kutir": kutir_id,
+        }[entity_level]
+        if leaf_id is None:
+            raise HTTPException(
+                400,
+                f"Select a {entity_level} (pass {entity_level}_id) when entity_level is {entity_level}.",
+            )
     row_level = _FUNNEL_ROW_LEVEL[entity_level]
     id_col, name_col = {
+        "zone": (Zone.id, Zone.name),
         "district": (District.id, District.name),
         "area": (Area.id, Area.name),
         "cluster": (Cluster.id, Cluster.name),
@@ -742,8 +769,9 @@ async def admission_funnel_by_entity(
         zone_id=zone_id,
         scope=scope,
     )
-    if row_level == "district" and zone_id is None and district_id is None:
-        q = q.join(District, Area.district_id == District.id)
+    q = _join_funnel_row_geo(
+        q, row_level=row_level, zone_id=zone_id, district_id=district_id
+    )
     q = q.where(StudentExam.school_start_year == school_start_year)
     if admission_class is not None:
         q = q.where(StudentExam.admission_class == admission_class)
@@ -954,6 +982,8 @@ async def update_exam(
         is_create=False,
         subject_ids=subject_ids,
         scores_by_subject=scores_map,
+        prior_applied=bool(obj.applied),
+        prior_admit_card=bool(obj.admit_card),
     )
     allowed_school_types = await school_type_names_for_exam_type(db, final_exam_type)
     validate_school_type_for_exam_type(merged, allowed_school_type_names=allowed_school_types)
@@ -1020,12 +1050,8 @@ def _require_exam_admit_card(exam: StudentExam) -> None:
     if not exam.admit_card:
         raise HTTPException(
             400,
-            "Admit card actions require the Admin Card Downloaded pipeline stage.",
+            "Admit card actions require the Admit Card Downloaded pipeline stage.",
         )
-
-
-_ALLOWED_APPLICATION_SCAN_EXT = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
-_ALLOWED_ADMIT_CARD_SCAN_EXT = _ALLOWED_APPLICATION_SCAN_EXT
 
 
 async def _exam_application_form_context(
@@ -1112,13 +1138,12 @@ async def upload_admission_application_scan(
         raise HTTPException(404, "StudentExam not found")
     await _require_student_in_scope(db, obj.student_id, scope, detail="StudentExam not found")
     _require_exam_applied(obj)
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in _ALLOWED_APPLICATION_SCAN_EXT:
-        raise HTTPException(400, "File must be a JPEG, PNG, WebP, or PDF.")
-    filename = f"{uuid.uuid4()}{ext}"
-    dest = os.path.join(_media("admission_form_scans"), filename)
+    data, ext, _content_type = await read_bounded_scan_upload(file)
+    storage_name = f"{uuid.uuid4()}{ext}"
+    dest = os.path.join(_media("admission_form_scans"), storage_name)
     with open(dest, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+        f.write(data)
+    filename = storage_name
     obj.application_form_scan = f"admission_form_scans/{filename}"
     await db.commit()
     loaded = await _load_student_exam(db, id)
@@ -1176,13 +1201,12 @@ async def upload_admission_admit_card_scan(
         raise HTTPException(404, "StudentExam not found")
     await _require_student_in_scope(db, obj.student_id, scope, detail="StudentExam not found")
     _require_exam_admit_card(obj)
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in _ALLOWED_ADMIT_CARD_SCAN_EXT:
-        raise HTTPException(400, "File must be a JPEG, PNG, WebP, or PDF.")
-    filename = f"{uuid.uuid4()}{ext}"
-    dest = os.path.join(_media("admit_card_scans"), filename)
+    data, ext, _content_type = await read_bounded_scan_upload(file)
+    storage_name = f"{uuid.uuid4()}{ext}"
+    dest = os.path.join(_media("admit_card_scans"), storage_name)
     with open(dest, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+        f.write(data)
+    filename = storage_name
     obj.admit_card_scan = f"admit_card_scans/{filename}"
     await db.commit()
     loaded = await _load_student_exam(db, id)

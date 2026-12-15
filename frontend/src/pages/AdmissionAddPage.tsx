@@ -5,6 +5,8 @@ import { FormPageShell } from "@parivaar/ui";
 import {
   createExam,
   listExamTypeSubjects,
+  uploadAdmissionAdmitCardScan,
+  uploadAdmissionApplicationScan,
   type ExamTypeSubjectRow,
   type StudentExamCreate,
 } from "../api/admissions";
@@ -22,6 +24,7 @@ import { ADMISSIONS_FILTER_STORAGE_KEY } from "../constants/admissionsList";
 import { consumePersistedFilters, persistFilters } from "../hooks/usePersistedFilters";
 import { apiErrorDetail } from "../utils/apiError";
 import { invalidateAdmissionCaches } from "../utils/invalidateAdmissionCaches";
+import { ADMISSION_SCAN_UPLOAD_AFTER_SAVE_ERR } from "../utils/admissionScanUploadValidation";
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -63,6 +66,18 @@ export default function AdmissionAddPage() {
   const [admitBlockMsg, setAdmitBlockMsg] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [stagedApplicationFile, setStagedApplicationFileState] = useState<File | null>(null);
+  const [stagedAdmitCardFile, setStagedAdmitCardFileState] = useState<File | null>(null);
+  const stagedApplicationFileRef = useRef<File | null>(null);
+  const stagedAdmitCardFileRef = useRef<File | null>(null);
+  const setStagedApplicationFile = useCallback((file: File | null) => {
+    stagedApplicationFileRef.current = file;
+    setStagedApplicationFileState(file);
+  }, []);
+  const setStagedAdmitCardFile = useCallback((file: File | null) => {
+    stagedAdmitCardFileRef.current = file;
+    setStagedAdmitCardFileState(file);
+  }, []);
 
   const { data: examTypeSubjects = [] } = useQuery<ExamTypeSubjectRow[]>({
     queryKey: ["exam-type-subjects"],
@@ -79,7 +94,12 @@ export default function AdmissionAddPage() {
     [examTypeSubjects, form.exam_type_id],
   );
   const validateOpts = useMemo(
-    () => ({ mode: "add" as const, subjectIds }),
+    () => ({
+      mode: "add" as const,
+      subjectIds,
+      applicationFormScan: null as string | null,
+      admitCardScan: null as string | null,
+    }),
     [subjectIds],
   );
 
@@ -91,7 +111,11 @@ export default function AdmissionAddPage() {
 
   async function handleSave() {
     const currentForm = formRef.current;
-    const validationError = validateAdmissionForm(currentForm, validateOpts);
+    const validationError = validateAdmissionForm(currentForm, {
+      ...validateOpts,
+      stagedApplicationFile: stagedApplicationFileRef.current,
+      stagedAdmitCardFile: stagedAdmitCardFileRef.current,
+    });
     if (validationError) {
       setSaveError(validationError);
       return;
@@ -101,9 +125,35 @@ export default function AdmissionAddPage() {
     const payload = admissionPayloadFromForm(currentForm, schools) as StudentExamCreate;
 
     try {
-      await createExam(payload);
+      const created = await createExam(payload);
       invalidateAdmissionCaches(qc);
       persistListYearAfterCreate(payload.school_start_year);
+
+      let scanUploadFailed = false;
+      try {
+        const appFile = stagedApplicationFileRef.current;
+        const admitFile = stagedAdmitCardFileRef.current;
+        if (appFile) {
+          await uploadAdmissionApplicationScan(created.id, appFile);
+        }
+        if (admitFile) {
+          await uploadAdmissionAdmitCardScan(created.id, admitFile);
+        }
+        if (appFile || admitFile) {
+          invalidateAdmissionCaches(qc);
+        }
+      } catch {
+        scanUploadFailed = true;
+      }
+
+      if (scanUploadFailed) {
+        navigate(`/admissions/${created.id}?edit=1`, {
+          replace: true,
+          state: { scanUploadError: ADMISSION_SCAN_UPLOAD_AFTER_SAVE_ERR },
+        });
+        return;
+      }
+
       navigate("/admissions", { replace: true });
     } catch (e: unknown) {
       setSaveError(apiErrorDetail(e, "Add admission failed."));
@@ -137,6 +187,10 @@ export default function AdmissionAddPage() {
         admitBlockMsg={admitBlockMsg}
         onAdmitBlockMsg={setAdmitBlockMsg}
         onPipelineStageChange={clearStalePipelineError}
+        stagedApplicationFile={stagedApplicationFile}
+        onStagedApplicationFileChange={setStagedApplicationFile}
+        stagedAdmitCardFile={stagedAdmitCardFile}
+        onStagedAdmitCardFileChange={setStagedAdmitCardFile}
       />
     </FormPageShell>
   );

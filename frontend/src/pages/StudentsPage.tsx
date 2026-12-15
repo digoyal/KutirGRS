@@ -27,12 +27,10 @@ import { studentLabel } from "../utils/studentLabel";
 import { hasGlobalDataScope } from "../constants/roles";
 import { displayPhone } from "../utils/displayPhone";
 import { buildRegistryExportColumns, exportFetchLimit } from "../utils/registryExport";
-import { formatAcademicYear } from "../utils/academicYear";
+import { formatAcademicYear, studentsExamYearOptions } from "../utils/academicYear";
 
 const STORAGE_KEY = "students_filter_state";
-const CURRENT_YEAR = new Date().getFullYear();
-/** Same start as Admissions (CURRENT_YEAR − 2), but no future calendar years. */
-const EXAM_YEAR_OPTIONS = Array.from({ length: 3 }, (_, i) => CURRENT_YEAR - 2 + i);
+const EXAM_YEAR_OPTIONS = studentsExamYearOptions();
 
 type EnrichedStudent = Student & { docsCount: number; addedDate: string };
 
@@ -474,6 +472,16 @@ export default function StudentsPage() {
     fontSize: 16,
   };
 
+  const hasListFilters =
+    filterExamYear !== ""
+    || filterDistrict !== ""
+    || filterCluster !== ""
+    || filterKutir !== ""
+    || debouncedSearch !== "";
+  const listEmptyMessage = hasListFilters
+    ? "No students match the current filters. Set Exam year to All years or clear district/cluster/kutir."
+    : "No students found.";
+
   const geoFilters = (
     <GeoFilterBar
       leading={
@@ -527,7 +535,7 @@ export default function StudentsPage() {
         data={enriched}
         rowKey={(s) => String(s.id)}
         isLoading={isLoading}
-        emptyMessage="No students found."
+        emptyMessage={listEmptyMessage}
         pagination={{ page, pageSize: PAGE_SIZE, total: studentTotal, onPageChange: setPage }}
         actions={(s) => ({
           onView: () => { saveFilters(); navigate(`/students/${s.id}`); },

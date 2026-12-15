@@ -4,17 +4,20 @@
  */
 import { useRef } from "react";
 import { grs } from "../styles/grs";
+import { validateAdmissionScanFile } from "../utils/admissionScanUploadValidation";
 
 type Props = {
   uploading?: boolean;
   disabled?: boolean;
   onFilePicked: (file: File) => void;
+  onValidationError?: (message: string) => void;
 };
 
 export function StudentDocScanUploadControls({
   uploading = false,
   disabled = false,
   onFilePicked,
+  onValidationError,
 }: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -26,6 +29,12 @@ export function StudentDocScanUploadControls({
 
   function handleChange(file: File | undefined) {
     if (!file || disabled || uploading) return;
+    const validationError = validateAdmissionScanFile(file);
+    if (validationError) {
+      onValidationError?.(validationError);
+      clearInputs();
+      return;
+    }
     onFilePicked(file);
     clearInputs();
   }

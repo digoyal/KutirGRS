@@ -56,6 +56,7 @@ function useSchools() {
 type FunnelRow = { entity: { id: number; name: string; level: AdmissionFunnelRowLevel } } & ReportStageCounts;
 
 const FUNNEL_ROW_COLUMN: Record<AdmissionFunnelRowLevel, string> = {
+  zone: "Zone",
   district: "District",
   area: "Area",
   cluster: "Cluster",
@@ -104,11 +105,21 @@ function FunnelReportTable({
   totals,
   columnLabel,
   year,
+  includeZoneColumn,
+  includeDistrictColumn,
+  zoneNameForEntityId,
+  districtNameForEntityId,
 }: {
   rows: FunnelRow[];
   totals: ReportStageCounts;
   columnLabel: string;
   year: number;
+  /** When entity level is District or Area, show Zone before the entity column. */
+  includeZoneColumn?: boolean;
+  /** When entity level is Area, show District between Zone and Area. */
+  includeDistrictColumn?: boolean;
+  zoneNameForEntityId?: (entityId: number) => string;
+  districtNameForEntityId?: (entityId: number) => string;
 }) {
   const columns = useMemo((): ReportCol<FunnelRow>[] => {
     const stageCols: ReportCol<FunnelRow>[] = REPORT_FUNNEL_COLUMNS.map((s) => ({
@@ -133,26 +144,51 @@ function FunnelReportTable({
       csvValue: (r) => String(r[s.key]),
       tdStyle: funnelNumStyle,
     }));
+    const zoneCol: ReportCol<FunnelRow> = {
+      key: "zone",
+      label: "Zone",
+      sortable: true,
+      sortValue: (r) => zoneNameForEntityId?.(r.entity.id) ?? "",
+      render: (r) => (
+        <span style={{ color: "var(--text-primary)" }}>{zoneNameForEntityId?.(r.entity.id) ?? "—"}</span>
+      ),
+      csvValue: (r) => zoneNameForEntityId?.(r.entity.id) ?? "—",
+      tdStyle: { textAlign: "left" },
+    };
+    const districtCol: ReportCol<FunnelRow> = {
+      key: "district",
+      label: "District",
+      sortable: true,
+      sortValue: (r) => districtNameForEntityId?.(r.entity.id) ?? "",
+      render: (r) => (
+        <span style={{ color: "var(--text-primary)" }}>{districtNameForEntityId?.(r.entity.id) ?? "—"}</span>
+      ),
+      csvValue: (r) => districtNameForEntityId?.(r.entity.id) ?? "—",
+      tdStyle: { textAlign: "left" },
+    };
+    const entityCol: ReportCol<FunnelRow> = {
+      key: "entity",
+      label: columnLabel,
+      sortable: true,
+      sortValue: (r) => r.entity.name,
+      render: (r) =>
+        r.entity.level === "kutir" ? (
+          <Link
+            to={`/kutirs/${r.entity.id}`}
+            style={{ color: "var(--badge-blue-fg)", textDecoration: "none", fontWeight: 600 }}
+          >
+            {r.entity.name}
+          </Link>
+        ) : (
+          <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{r.entity.name}</span>
+        ),
+      csvValue: (r) => r.entity.name,
+      tdStyle: { textAlign: "left" },
+    };
     return [
-      {
-        key: "entity",
-        label: columnLabel,
-        sortable: true,
-        sortValue: (r) => r.entity.name,
-        render: (r) =>
-          r.entity.level === "kutir" ? (
-            <Link
-              to={`/kutirs/${r.entity.id}`}
-              style={{ color: "var(--badge-blue-fg)", textDecoration: "none", fontWeight: 600 }}
-            >
-              {r.entity.name}
-            </Link>
-          ) : (
-            <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{r.entity.name}</span>
-          ),
-        csvValue: (r) => r.entity.name,
-        tdStyle: { textAlign: "left" },
-      },
+      ...(includeZoneColumn ? [zoneCol] : []),
+      ...(includeDistrictColumn ? [districtCol] : []),
+      entityCol,
       ...stageCols,
       {
         key: "conv",
@@ -164,20 +200,28 @@ function FunnelReportTable({
         tdStyle: funnelNumStyle,
       },
     ];
-  }, [columnLabel]);
+  }, [columnLabel, includeZoneColumn, includeDistrictColumn, zoneNameForEntityId, districtNameForEntityId]);
 
   const exportFooterRow = useMemo(() => {
     const conv =
       totals.registered > 0 ? `${Math.round((totals.admitted / totals.registered) * 100)}%` : "—";
     return [
+      ...(includeZoneColumn ? ["—"] : []),
+      ...(includeDistrictColumn ? ["—"] : []),
       "Total",
       ...REPORT_FUNNEL_COLUMNS.map((s) => String(totals[s.key])),
       conv,
     ];
-  }, [totals]);
+  }, [totals, includeZoneColumn, includeDistrictColumn]);
 
   const footer = (
     <tr>
+      {includeZoneColumn ? (
+        <td style={{ textAlign: "left", fontWeight: 700 }}>—</td>
+      ) : null}
+      {includeDistrictColumn ? (
+        <td style={{ textAlign: "left", fontWeight: 700 }}>—</td>
+      ) : null}
       <td style={{ textAlign: "left", fontWeight: 700 }}>Total</td>
       {REPORT_FUNNEL_COLUMNS.map((s) => (
         <td key={s.key} style={{ ...funnelNumStyle, fontWeight: 700 }}>
@@ -511,29 +555,19 @@ export function AdmissionFunnelReportPage() {
     () => (areaId === "" ? [] : clusters.filter((c) => c.area_id === areaId)),
     [clusters, areaId],
   );
-  const clustersInDistrict = useMemo(() => {
-    if (districtId === "") return [];
-    const areaIds = new Set(areas.filter((a) => a.district_id === districtId).map((a) => a.id));
-    return clusters.filter((c) => areaIds.has(c.area_id));
-  }, [areas, clusters, districtId]);
-  const clusterOptions = level === "cluster" ? clustersInDistrict : clustersInArea;
   const kutirsInCluster = useMemo(
     () => (clusterId === "" ? [] : kutirs.filter((k) => k.cluster_id === clusterId)),
     [kutirs, clusterId],
   );
 
-  const leafGeoId: FilterId =
-  level === "zone"
-    ? zoneId
-    : level === "district"
-      ? districtId
-      : level === "area"
-        ? areaId
-        : level === "cluster"
-          ? clusterId
-          : kutirId;
+  const leafGeoId: FilterId = level === "kutir" ? kutirId : "";
 
-  const enabled = leafGeoId !== "";
+  const enabled =
+    level === "zone" ||
+    level === "district" ||
+    level === "area" ||
+    level === "cluster" ||
+    leafGeoId !== "";
 
   const funnelParams = useMemo(() => {
     const base = {
@@ -542,13 +576,26 @@ export function AdmissionFunnelReportPage() {
       ...(admissionClass !== "" ? { admission_class: admissionClass } : {}),
       ...(examTypeId !== "" ? { exam_type_id: Number(examTypeId) } : {}),
     };
-    if (level === "zone" && zoneId !== "") return { ...base, zone_id: Number(zoneId) };
-    if (level === "district" && districtId !== "") return { ...base, district_id: Number(districtId) };
-    if (level === "area" && areaId !== "") return { ...base, area_id: Number(areaId) };
-    if (level === "cluster" && clusterId !== "") return { ...base, cluster_id: Number(clusterId) };
+    if (level === "district") {
+      return { ...base, ...(zoneId !== "" ? { zone_id: Number(zoneId) } : {}) };
+    }
+    if (level === "area") {
+      return {
+        ...base,
+        ...(zoneId !== "" ? { zone_id: Number(zoneId) } : {}),
+        ...(districtId !== "" ? { district_id: Number(districtId) } : {}),
+      };
+    }
+    if (level === "cluster") {
+      return {
+        ...base,
+        ...(zoneId !== "" ? { zone_id: Number(zoneId) } : {}),
+        ...(districtId !== "" ? { district_id: Number(districtId) } : {}),
+      };
+    }
     if (level === "kutir" && kutirId !== "") return { ...base, kutir_id: Number(kutirId) };
     return base;
-  }, [year, admissionClass, examTypeId, level, zoneId, districtId, areaId, clusterId, kutirId]);
+  }, [year, admissionClass, examTypeId, level, zoneId, districtId, kutirId]);
 
   const { data: funnelByEntity = [], isLoading, isFetching, error } = useQuery({
     queryKey: ["admission-funnel-report-by-entity", funnelParams],
@@ -558,16 +605,81 @@ export function AdmissionFunnelReportPage() {
 
   const funnelRows = useMemo(() => entityFunnelToRows(funnelByEntity), [funnelByEntity]);
   const funnelTotals = useMemo(() => funnelRowsToTotals(funnelRows), [funnelRows]);
+  const zoneNameById = useMemo(() => new Map(zones.map((z) => [z.id, z.name])), [zones]);
+  const districtZoneNameById = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const d of districts) {
+      const zn = zoneNameById.get(d.zone_id);
+      if (zn) m.set(d.id, zn);
+    }
+    return m;
+  }, [districts, zoneNameById]);
+  const districtNameById = useMemo(
+    () => new Map(districts.map((d) => [d.id, d.name])),
+    [districts],
+  );
+  const areaDistrictIdByAreaId = useMemo(
+    () => new Map(areas.map((a) => [a.id, a.district_id])),
+    [areas],
+  );
+  const clusterAreaIdByClusterId = useMemo(
+    () => new Map(clusters.map((c) => [c.id, c.area_id])),
+    [clusters],
+  );
+  const includeDistrictZoneColumn = level === "district" || level === "area" || level === "cluster";
+  const includeAreaDistrictColumn = level === "area" || level === "cluster";
+  const zoneNameForFunnelEntity = useMemo(() => {
+    if (level === "district") {
+      return (entityId: number) => districtZoneNameById.get(entityId) ?? "—";
+    }
+    if (level === "area") {
+      return (areaId: number) => {
+        const districtId = areaDistrictIdByAreaId.get(areaId);
+        return districtId !== undefined ? (districtZoneNameById.get(districtId) ?? "—") : "—";
+      };
+    }
+    if (level === "cluster") {
+      return (clusterEntityId: number) => {
+        const areaId = clusterAreaIdByClusterId.get(clusterEntityId);
+        if (areaId === undefined) return "—";
+        const districtId = areaDistrictIdByAreaId.get(areaId);
+        return districtId !== undefined ? (districtZoneNameById.get(districtId) ?? "—") : "—";
+      };
+    }
+    return undefined;
+  }, [level, districtZoneNameById, areaDistrictIdByAreaId, clusterAreaIdByClusterId]);
+  const districtNameForAreaEntity = useMemo(
+    () => {
+      if (level === "area") {
+        return (areaId: number) => {
+          const districtId = areaDistrictIdByAreaId.get(areaId);
+          return districtId !== undefined ? (districtNameById.get(districtId) ?? "—") : "—";
+        };
+      }
+      if (level === "cluster") {
+        return (clusterEntityId: number) => {
+          const areaId = clusterAreaIdByClusterId.get(clusterEntityId);
+          if (areaId === undefined) return "—";
+          const districtId = areaDistrictIdByAreaId.get(areaId);
+          return districtId !== undefined ? (districtNameById.get(districtId) ?? "—") : "—";
+        };
+      }
+      return undefined;
+    },
+    [level, areaDistrictIdByAreaId, districtNameById, clusterAreaIdByClusterId],
+  );
   const funnelColumnLabel = funnelByEntity[0]?.row_level
     ? FUNNEL_ROW_COLUMN[funnelByEntity[0].row_level]
     : FUNNEL_ROW_COLUMN[
         level === "zone"
-          ? "district"
+          ? "zone"
           : level === "district"
-            ? "area"
+            ? "district"
             : level === "area"
-              ? "cluster"
-              : "kutir"
+              ? "area"
+              : level === "cluster"
+                ? "cluster"
+                : "kutir"
       ];
   const funnelExamTotal = useMemo(
     () => funnelByEntity.reduce((sum, r) => sum + r.total, 0),
@@ -609,12 +721,19 @@ export function AdmissionFunnelReportPage() {
     setKutirId("");
   }
 
-  const showDistrict = level !== "zone";
-  const showArea = level === "area" || level === "kutir";
-  const showCluster = level === "cluster" || level === "kutir";
+  const showZone = level !== "zone";
+  const showDistrict =
+    level === "area" || level === "cluster"
+      ? zoneId !== ""
+      : level !== "zone" && level !== "district";
+  const zoneAllOption = level === "district" || level === "area" || level === "cluster";
+  const districtAllOption = level === "area" || level === "cluster";
+  const showArea = level === "kutir";
+  const showCluster = level === "kutir";
   const showKutir = level === "kutir";
 
-  const promptParts: string[] = ["zone"];
+  const promptParts: string[] = [];
+  if (showZone) promptParts.push("zone");
   if (showDistrict) promptParts.push("district");
   if (showArea) promptParts.push("area");
   if (showCluster) promptParts.push("cluster");
@@ -639,21 +758,23 @@ export function AdmissionFunnelReportPage() {
               <option value="kutir">Kutir</option>
             </select>
           </div>
-          <div style={funnelGeoFieldStyle}>
-            <label style={funnelLabelStyle}>Zone</label>
-            <select
-              value={zoneId === "" ? "" : String(zoneId)}
-              onChange={(e) => onZoneChange(e.target.value ? Number(e.target.value) : "")}
-              style={funnelControlStyle}
-            >
-              <option value="">Select…</option>
-              {zones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {showZone && (
+            <div style={funnelGeoFieldStyle}>
+              <label style={funnelLabelStyle}>Zone</label>
+              <select
+                value={zoneId === "" ? "" : String(zoneId)}
+                onChange={(e) => onZoneChange(e.target.value ? Number(e.target.value) : "")}
+                style={funnelControlStyle}
+              >
+                <option value="">{zoneAllOption ? "- All -" : "Select…"}</option>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {showDistrict && (
             <div style={funnelGeoFieldStyle}>
               <label style={funnelLabelStyle}>District</label>
@@ -661,9 +782,15 @@ export function AdmissionFunnelReportPage() {
                 value={districtId === "" ? "" : String(districtId)}
                 onChange={(e) => onDistrictChange(e.target.value ? Number(e.target.value) : "")}
                 style={funnelControlStyle}
-                disabled={zoneId === ""}
+                disabled={!districtAllOption && zoneId === ""}
               >
-                <option value="">{zoneId === "" ? "Select zone first…" : "Select…"}</option>
+                <option value="">
+                  {districtAllOption
+                    ? "- All -"
+                    : zoneId === ""
+                      ? "Select zone first…"
+                      : "Select…"}
+                </option>
                 {districtsInZone.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
@@ -697,16 +824,10 @@ export function AdmissionFunnelReportPage() {
                 value={clusterId === "" ? "" : String(clusterId)}
                 onChange={(e) => onClusterChange(e.target.value ? Number(e.target.value) : "")}
                 style={funnelControlStyle}
-                disabled={level === "cluster" ? districtId === "" : areaId === ""}
+                disabled={areaId === ""}
               >
-                <option value="">
-                  {level === "cluster" && districtId === ""
-                    ? "Select district first…"
-                    : areaId === ""
-                      ? "Select area first…"
-                      : "Select…"}
-                </option>
-                {clusterOptions.map((c) => (
+                <option value="">{areaId === "" ? "Select area first…" : "Select…"}</option>
+                {clustersInArea.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -773,7 +894,7 @@ export function AdmissionFunnelReportPage() {
         year !== CURRENT_YEAR ? year : "",
         admissionClass,
         examTypeId,
-        zoneId,
+        showZone ? zoneId : "",
         showDistrict ? districtId : "",
         showArea ? areaId : "",
         showCluster ? clusterId : "",
@@ -807,6 +928,10 @@ export function AdmissionFunnelReportPage() {
           totals={funnelTotals}
           columnLabel={funnelColumnLabel}
           year={year}
+          includeZoneColumn={includeDistrictZoneColumn}
+          includeDistrictColumn={includeAreaDistrictColumn}
+          zoneNameForEntityId={zoneNameForFunnelEntity}
+          districtNameForEntityId={districtNameForAreaEntity}
         />
       ) : null}
     </ReportPageShell>

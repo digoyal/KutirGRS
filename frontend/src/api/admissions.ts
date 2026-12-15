@@ -169,7 +169,7 @@ export async function getAdmissionFunnelByKutir(params: {
   return data;
 }
 
-export type AdmissionFunnelRowLevel = "district" | "area" | "cluster" | "kutir";
+export type AdmissionFunnelRowLevel = "zone" | "district" | "area" | "cluster" | "kutir";
 
 export type AdmissionFunnelEntityRow = AdmissionFunnel & {
   entity_id: number;

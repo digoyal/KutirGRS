@@ -23,6 +23,12 @@ type Props = {
   readOnly?: boolean;
   onApplicationScanUploaded?: (scanPath: string) => void;
   onAdmitCardScanUploaded?: (scanPath: string) => void;
+  stagedApplicationFile?: File | null;
+  onStagedApplicationFileChange?: (file: File | null) => void;
+  stagedAdmitCardFile?: File | null;
+  onStagedAdmitCardFileChange?: (file: File | null) => void;
+  deferApplicationScanUpload?: boolean;
+  deferAdmitCardScanUpload?: boolean;
 };
 
 function resolveTab(
@@ -46,6 +52,12 @@ export function AdmissionDocumentTabs({
   readOnly = false,
   onApplicationScanUploaded,
   onAdmitCardScanUploaded,
+  stagedApplicationFile,
+  onStagedApplicationFileChange,
+  stagedAdmitCardFile,
+  onStagedAdmitCardFileChange,
+  deferApplicationScanUpload = false,
+  deferAdmitCardScanUpload = false,
 }: Props) {
   const [tab, setTab] = useState<AdmissionDocTab>("application");
 
@@ -147,6 +159,9 @@ export function AdmissionDocumentTabs({
             applicationFormScan={applicationFormScan}
             readOnly={readOnly}
             onScanUploaded={onApplicationScanUploaded}
+            stagedFile={stagedApplicationFile}
+            onStagedFileChange={onStagedApplicationFileChange}
+            deferUploadUntilSave={deferApplicationScanUpload}
           />
         ) : (
           <AdmissionAdmitCardFormPanel
@@ -154,6 +169,9 @@ export function AdmissionDocumentTabs({
             admitCardScan={admitCardScan}
             readOnly={readOnly}
             onScanUploaded={onAdmitCardScanUploaded}
+            stagedFile={stagedAdmitCardFile}
+            onStagedFileChange={onStagedAdmitCardFileChange}
+            deferUploadUntilSave={deferAdmitCardScanUpload}
           />
         )}
       </div>

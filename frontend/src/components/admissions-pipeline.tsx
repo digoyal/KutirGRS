@@ -6,7 +6,7 @@ import type { ExamTypeSubjectRow, SubjectRef } from "../api/admissions";
 export const STAGES = [
   { key: "eligible",         label: "Eligible" },
   { key: "applied",          label: "Applied" },
-  { key: "admit_card",       label: "Admin Card Downloaded" },
+  { key: "admit_card",       label: "Admit Card Downloaded" },
   { key: "appeared",         label: "Appeared" },
   { key: "result_declared",  label: "Result Declared" },
   { key: "selected",         label: "Selected" },
@@ -19,7 +19,7 @@ export type StageKey = typeof STAGES[number]["key"];
 export const FUNNEL_STAGE_LABELS: Record<StageKey, string> = {
   eligible: "Eligible",
   applied: "Applied",
-  admit_card: "Admin Card",
+  admit_card: "Admit Card",
   appeared: "Appeared",
   result_declared: "Result Declared",
   selected: "Selected",
@@ -59,7 +59,7 @@ export function mergePipelineStageToggle(
   return normalizePipelineStages({ ...current, ...updates });
 }
 
-/** Spreadsheet "Admin Card Downloaded" ↔ stage key `admit_card`. */
+/** Spreadsheet "Admit Card Downloaded" ↔ stage key `admit_card`. */
 export type PipelineField =
   | "year"
   | "exam_type"

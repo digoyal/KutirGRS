@@ -3,7 +3,10 @@
  */
 import { useState } from "react";
 import { mediaBase } from "../api/apiBase";
+import axios from "axios";
 import { uploadAdmissionApplicationScan } from "../api/admissions";
+import { admissionScanUploadErrorMessage } from "../utils/admissionScanUploadValidation";
+import { useObjectUrl } from "../hooks/useObjectUrl";
 import { StudentDocScanMediaActions } from "./StudentDocScanMediaActions";
 import { StudentDocScanUploadControls } from "./StudentDocScanUploadControls";
 
@@ -14,6 +17,11 @@ type Props = {
   applicationFormScan?: string | null;
   readOnly?: boolean;
   onScanUploaded?: (scanPath: string) => void;
+  /** When no exam id yet (Add), file is held until save uploads it. */
+  stagedFile?: File | null;
+  onStagedFileChange?: (file: File | null) => void;
+  /** Edit: hold pick until save when Applied is checked in the form but not persisted yet. */
+  deferUploadUntilSave?: boolean;
 };
 
 export function AdmissionApplicationFormPanel({
@@ -21,34 +29,46 @@ export function AdmissionApplicationFormPanel({
   applicationFormScan,
   readOnly = false,
   onScanUploaded,
+  stagedFile = null,
+  onStagedFileChange,
+  deferUploadUntilSave = false,
 }: Props) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stagedBlobUrl = useObjectUrl(stagedFile);
 
-  const previewUrl = applicationFormScan
+  const serverPreviewUrl = applicationFormScan
     ? `${MEDIA_BASE}/media/${applicationFormScan}`
     : null;
-  const previewIsPdf = applicationFormScan?.toLowerCase().endsWith(".pdf");
+  const previewUrl = serverPreviewUrl ?? stagedBlobUrl;
+  const previewIsPdf =
+    (applicationFormScan?.toLowerCase().endsWith(".pdf") ?? false) ||
+    stagedFile?.type === "application/pdf";
+
+  const stagingEnabled =
+    Boolean(onStagedFileChange) && (!examId || deferUploadUntilSave);
 
   async function onFilePicked(file: File) {
     if (readOnly) return;
     setError(null);
+    if (stagingEnabled) {
+      onStagedFileChange!(file);
+      return;
+    }
+    if (!examId) return;
     setUploading(true);
     try {
-      if (!examId) {
-        setError("Save this admission first.");
-        return;
-      }
       const updated = await uploadAdmissionApplicationScan(examId, file);
       onScanUploaded?.(updated.application_form_scan ?? "");
-    } catch {
-      setError("Upload failed. Use a JPEG, PNG, WebP, or PDF under 10 MB.");
+    } catch (e) {
+      const detail = axios.isAxiosError(e) ? e.response?.data?.detail : undefined;
+      setError(admissionScanUploadErrorMessage(detail));
     } finally {
       setUploading(false);
     }
   }
 
-  const canUpload = !readOnly && Boolean(examId);
+  const canUpload = !readOnly && (Boolean(examId) || stagingEnabled);
 
   return (
     <>
@@ -81,14 +101,14 @@ export function AdmissionApplicationFormPanel({
               <span style={{ color: "var(--text-secondary)", fontSize: 13 }}>No file uploaded</span>
             )}
           </div>
-          {previewUrl && applicationFormScan && (
+          {serverPreviewUrl && applicationFormScan && (
             <StudentDocScanMediaActions
-              mediaUrl={previewUrl}
+              mediaUrl={serverPreviewUrl}
               scanPath={applicationFormScan}
               fileStem="admission-application-scan"
               examId={examId}
               printTitle="Application form scan"
-              isPdf={Boolean(previewIsPdf)}
+              isPdf={Boolean(applicationFormScan?.toLowerCase().endsWith(".pdf"))}
             />
           )}
         </div>
@@ -103,13 +123,17 @@ export function AdmissionApplicationFormPanel({
             alignItems: "center",
           }}
         >
-          {!examId && (
+          {stagingEnabled && (
             <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-              Save this admission first to upload the application form.
+              Take a photo or choose a file now; it uploads when you save this admission.
             </p>
           )}
           {canUpload && (
-            <StudentDocScanUploadControls uploading={uploading} onFilePicked={(f) => void onFilePicked(f)} />
+            <StudentDocScanUploadControls
+              uploading={uploading}
+              onValidationError={setError}
+              onFilePicked={(f) => void onFilePicked(f)}
+            />
           )}
         </div>
       </div>

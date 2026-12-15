@@ -3,6 +3,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.admission_pipeline_validation import (
+    STAGE_KEYS,
     merged_pipeline_admitted,
     normalize_pipeline_stages,
     pipeline_field_visible,
@@ -142,6 +143,114 @@ def test_applied_stage_requires_application_number():
         )
     assert exc.value.status_code == 422
     assert exc.value.detail == "Application number is required."
+
+
+def test_applied_stage_allows_missing_application_form_scan_on_create():
+    validate_student_exam_write(
+        _base(
+            eligible=True,
+            applied=True,
+            application_number="APP1",
+            application_form_scan=None,
+        ),
+        is_create=True,
+        subject_ids=[],
+        scores_by_subject={},
+    )
+
+
+def test_applied_stage_requires_application_form_scan_on_update():
+    with pytest.raises(HTTPException) as exc:
+        validate_student_exam_write(
+            _base(
+                eligible=True,
+                applied=True,
+                application_number="APP1",
+                application_form_scan=None,
+            ),
+            is_create=False,
+            subject_ids=[],
+            scores_by_subject={},
+            prior_applied=True,
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "Application form scan is required."
+
+
+def test_applied_stage_allows_missing_application_form_scan_when_newly_enabled():
+    validate_student_exam_write(
+        _base(
+            eligible=True,
+            applied=True,
+            application_number="APP1",
+            application_form_scan=None,
+        ),
+        is_create=False,
+        subject_ids=[],
+        scores_by_subject={},
+        prior_applied=False,
+    )
+
+
+def test_admit_card_stage_allows_missing_admit_card_scan_on_create():
+    validate_student_exam_write(
+        _base(
+            eligible=True,
+            applied=True,
+            admit_card=True,
+            application_number="APP1",
+            roll_number="R1",
+            exam_center_id=1,
+            application_form_scan="admission_form_scans/x.jpg",
+            admit_card_scan=None,
+        ),
+        is_create=True,
+        subject_ids=[],
+        scores_by_subject={},
+    )
+
+
+def test_admit_card_stage_requires_admit_card_scan_on_update():
+    with pytest.raises(HTTPException) as exc:
+        validate_student_exam_write(
+            _base(
+                eligible=True,
+                applied=True,
+                admit_card=True,
+                application_number="APP1",
+                roll_number="R1",
+                exam_center_id=1,
+                application_form_scan="admission_form_scans/x.jpg",
+                admit_card_scan=None,
+            ),
+            is_create=False,
+            subject_ids=[],
+            scores_by_subject={},
+            prior_applied=True,
+            prior_admit_card=True,
+        )
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "Admit card scan is required."
+
+
+def test_admit_card_stage_allows_missing_admit_card_scan_when_newly_enabled():
+    validate_student_exam_write(
+        _base(
+            eligible=True,
+            applied=True,
+            admit_card=True,
+            application_number="APP1",
+            roll_number="R1",
+            exam_center_id=1,
+            application_form_scan="admission_form_scans/x.jpg",
+            admit_card_scan=None,
+        ),
+        is_create=False,
+        subject_ids=[],
+        scores_by_subject={},
+        prior_applied=True,
+        prior_admit_card=False,
+    )
 
 
 def test_result_declared_requires_scores_only():

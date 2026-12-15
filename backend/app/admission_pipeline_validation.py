@@ -120,6 +120,8 @@ def student_exam_merged_for_update(existing: Any, update: Mapping[str, Any]) -> 
         "no_exam_reason_id": existing.no_exam_reason_id,
         "no_admit_reason_id": existing.no_admit_reason_id,
         "admission_class": existing.admission_class,
+        "application_form_scan": existing.application_form_scan,
+        "admit_card_scan": existing.admit_card_scan,
     }
     for key in STAGE_KEYS:
         merged[key] = getattr(existing, key)
@@ -135,6 +137,8 @@ def validate_student_exam_write(
     is_create: bool,
     subject_ids: list[int] | None = None,
     scores_by_subject: Mapping[int, Any] | None = None,
+    prior_applied: bool = False,
+    prior_admit_card: bool = False,
 ) -> None:
     """Raise HTTP 422 with a single plain detail when a visible field is missing."""
     flags = normalize_pipeline_stages(_stage_flags(data))
@@ -200,6 +204,22 @@ def validate_student_exam_write(
     if show("school_name") and not data.get("admitted_school_id"):
         if not (at_selected_only and data.get("no_admit_reason_id")):
             raise HTTPException(422, "School name is required.")
+
+    if not is_create:
+        # Scans upload immediately after PATCH when a stage is newly enabled; require paths only
+        # when the stage was already on before this save.
+        if (
+            flags.get("applied")
+            and prior_applied
+            and _is_blank(data.get("application_form_scan"))
+        ):
+            raise HTTPException(422, "Application form scan is required.")
+        if (
+            flags.get("admit_card")
+            and prior_admit_card
+            and _is_blank(data.get("admit_card_scan"))
+        ):
+            raise HTTPException(422, "Admit card scan is required.")
 
 
 def merged_pipeline_admitted(merged: Mapping[str, Any]) -> bool:

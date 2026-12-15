@@ -15,3 +15,8 @@ export function defaultProgressListYearFilter(): ProgressListYearFilter {
 export function progressFilterYearOptions(anchorYear = new Date().getFullYear()): number[] {
   return [anchorYear - 2, anchorYear - 1, anchorYear, anchorYear + 1];
 }
+
+/** Students list exam-year filter (start-year integers). Same 6-year window as Admissions school_start_year. */
+export function studentsExamYearOptions(anchorYear = new Date().getFullYear()): number[] {
+  return Array.from({ length: 6 }, (_, i) => anchorYear - 2 + i);
+}

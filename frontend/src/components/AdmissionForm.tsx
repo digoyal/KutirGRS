@@ -283,7 +283,17 @@ export type AdmissionFormValidateOpts = {
   mode: "add" | "edit";
   /** Subject ids for the selected exam type (score inputs when scores section is visible). */
   subjectIds: number[];
+  /** Persisted scan paths (server or cache after upload). */
+  applicationFormScan?: string | null;
+  admitCardScan?: string | null;
+  /** Add-mode pre-save staging (upload runs after create). */
+  stagedApplicationFile?: File | null;
+  stagedAdmitCardFile?: File | null;
 };
+
+function admissionScanPresent(path: string | null | undefined, staged: File | null | undefined): boolean {
+  return Boolean(path?.trim()) || staged != null;
+}
 
 /** First validation error for visible fields, or null when the form can be saved. */
 export function validateAdmissionForm(
@@ -357,6 +367,15 @@ export function validateAdmissionForm(
     if (!(atSelectedOnly && form.no_admit_reason_id != null)) {
       return "School name is required.";
     }
+  }
+  if (
+    stageFlags.applied &&
+    !admissionScanPresent(opts.applicationFormScan, opts.stagedApplicationFile)
+  ) {
+    return "Application form scan is required.";
+  }
+  if (stageFlags.admit_card && !admissionScanPresent(opts.admitCardScan, opts.stagedAdmitCardFile)) {
+    return "Admit card scan is required.";
   }
   return null;
 }
@@ -451,6 +470,13 @@ interface AdmissionFormProps {
   onApplicationFormScanUploaded?: (scanPath: string) => void;
   admitCardScan?: string | null;
   onAdmitCardScanUploaded?: (scanPath: string) => void;
+  stagedApplicationFile?: File | null;
+  onStagedApplicationFileChange?: (file: File | null) => void;
+  stagedAdmitCardFile?: File | null;
+  onStagedAdmitCardFileChange?: (file: File | null) => void;
+  /** Server pipeline flags (edit/view); used to defer scan upload until save when stage toggled on. */
+  persistedApplied?: boolean;
+  persistedAdmitCard?: boolean;
 }
 
 export function AdmissionForm({
@@ -468,6 +494,12 @@ export function AdmissionForm({
   onApplicationFormScanUploaded,
   admitCardScan,
   onAdmitCardScanUploaded,
+  stagedApplicationFile,
+  onStagedApplicationFileChange,
+  stagedAdmitCardFile,
+  onStagedAdmitCardFileChange,
+  persistedApplied = false,
+  persistedAdmitCard = false,
 }: AdmissionFormProps) {
   const readOnly = mode === "view";
   const isAdd = mode === "add";
@@ -789,6 +821,18 @@ export function AdmissionForm({
   const stageFlags = admissionStageFlags(form);
   const applicationTabEnabled = form.applied === true;
   const admitCardTabEnabled = form.admit_card === true;
+  const applicationScanMissing = !applicationFormScan?.trim();
+  const admitCardScanMissing = !admitCardScan?.trim();
+  const deferApplicationScanUpload =
+    !isAdd &&
+    applicationTabEnabled &&
+    (!persistedApplied || applicationScanMissing) &&
+    Boolean(onStagedApplicationFileChange);
+  const deferAdmitCardScanUpload =
+    !isAdd &&
+    admitCardTabEnabled &&
+    (!persistedAdmitCard || admitCardScanMissing) &&
+    Boolean(onStagedAdmitCardFileChange);
 
   const pipelineExam = {
     ...form,
@@ -1521,7 +1565,7 @@ export function AdmissionForm({
         </section>
       )}
 
-      {/* Reason Not Appeared — only at Admin Card Downloaded stage */}
+      {/* Reason Not Appeared — only at Admit Card Downloaded stage */}
       {showReasonNotAppeared && (
         <section style={sec}>
           <div style={secTitle}>Reason Not Appeared for Exam</div>
@@ -1689,6 +1733,12 @@ export function AdmissionForm({
         readOnly={readOnly}
         onApplicationScanUploaded={onApplicationFormScanUploaded}
         onAdmitCardScanUploaded={onAdmitCardScanUploaded}
+        stagedApplicationFile={stagedApplicationFile}
+        onStagedApplicationFileChange={onStagedApplicationFileChange}
+        stagedAdmitCardFile={stagedAdmitCardFile}
+        onStagedAdmitCardFileChange={onStagedAdmitCardFileChange}
+        deferApplicationScanUpload={deferApplicationScanUpload}
+        deferAdmitCardScanUpload={deferAdmitCardScanUpload}
       />
 
       {admitBlockMsg && (

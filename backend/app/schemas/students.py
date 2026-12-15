@@ -187,7 +187,7 @@ class AdmissionFunnelEntityRowOut(AdmissionFunnelOut):
     """Per-geo-entity funnel row for the admission funnel report."""
     entity_id: int
     entity_name: str
-    row_level: str  # district | area | cluster | kutir
+    row_level: str  # zone | district | area | cluster | kutir
 
 
 # ── StudentProgress ──────────────────────────────────────────────────────────

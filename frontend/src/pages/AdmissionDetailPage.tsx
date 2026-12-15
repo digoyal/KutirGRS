@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type SetStateAction } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getExam,
@@ -8,6 +8,8 @@ import {
   listProgress,
   listExamTypes,
   listExamTypeSubjects,
+  uploadAdmissionAdmitCardScan,
+  uploadAdmissionApplicationScan,
   type StudentExam,
   type ExamTypeSubjectRow,
   type StudentExamCreate,
@@ -31,7 +33,6 @@ import { formatAcademicYear } from "../utils/academicYear";
 import { studentLabel } from "../utils/studentLabel";
 import { apiErrorDetail } from "../utils/apiError";
 import { invalidateAdmissionCaches } from "../utils/invalidateAdmissionCaches";
-
 const NAVY_BG = "#1e3a5f";
 const NAVY_TEXT = "#ffffff";
 const NAVY_ACCENT = "#93c5fd";
@@ -39,6 +40,7 @@ const NAVY_ACCENT = "#93c5fd";
 export default function AdmissionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const qc = useQueryClient();
   const enteredViaEdit = searchParams.get("edit") === "1";
@@ -55,6 +57,18 @@ export default function AdmissionDetailPage() {
   }, []);
   const [admitBlockMsg, setAdmitBlockMsg] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
+  const [stagedApplicationFile, setStagedApplicationFileState] = useState<File | null>(null);
+  const [stagedAdmitCardFile, setStagedAdmitCardFileState] = useState<File | null>(null);
+  const stagedApplicationFileRef = useRef<File | null>(null);
+  const stagedAdmitCardFileRef = useRef<File | null>(null);
+  const setStagedApplicationFile = useCallback((file: File | null) => {
+    stagedApplicationFileRef.current = file;
+    setStagedApplicationFileState(file);
+  }, []);
+  const setStagedAdmitCardFile = useCallback((file: File | null) => {
+    stagedAdmitCardFileRef.current = file;
+    setStagedAdmitCardFileState(file);
+  }, []);
   const {
     data: exam,
     isLoading,
@@ -72,6 +86,16 @@ export default function AdmissionDetailPage() {
     formRef.current = next;
     setForm(next);
   }, [exam?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const st = location.state as { scanUploadError?: string } | null;
+    if (!st?.scanUploadError) return;
+    setSaveError(st.scanUploadError);
+    navigate(
+      { pathname: location.pathname, search: location.search },
+      { replace: true, state: null },
+    );
+  }, [location.pathname, location.search, location.state, navigate]);
 
   const { data: student } = useQuery({
     queryKey: ["student", exam?.student_id],
@@ -112,19 +136,6 @@ export default function AdmissionDetailPage() {
 
   const updateMut = useMutation({
     mutationFn: (data: Partial<StudentExamCreate>) => updateExam(Number(id), data),
-    onSuccess: (updated: StudentExam) => {
-      qc.setQueryData(["admission", id], updated);
-      invalidateAdmissionCaches(qc);
-      if (enteredViaEdit) {
-        navigate(-1);
-      } else {
-        setEditing(false);
-        setSaveError("");
-      }
-    },
-    onError: (e: unknown) => {
-      setSaveError(apiErrorDetail(e, "Save failed."));
-    },
   });
 
   if (isLoading) return <p style={{ color: "var(--text-secondary)", padding: 24 }}>Loading…</p>;
@@ -145,18 +156,26 @@ export default function AdmissionDetailPage() {
     setForm(next);
     setAdmitBlockMsg(null);
     setSaveError("");
+    setStagedApplicationFile(null);
+    setStagedAdmitCardFile(null);
   }
 
-  function handleSave() {
+  async function handleSave() {
     const currentForm = formRef.current;
     const schoolsCatalog =
       (qc.getQueryData<GrsSchoolLookup>(["schools"]) as GrsSchoolLookup | undefined) ?? schools;
     const subjectIds = subjectsForExamType(examTypeSubjects, currentForm.exam_type_id).map(
       (s) => s.id,
     );
+    const liveExam =
+      (qc.getQueryData<StudentExam>(["admission", id]) as StudentExam | undefined) ?? exam!;
     const validationError = validateAdmissionForm(currentForm, {
       mode: "edit",
       subjectIds,
+      applicationFormScan: liveExam.application_form_scan,
+      admitCardScan: liveExam.admit_card_scan,
+      stagedApplicationFile: stagedApplicationFileRef.current,
+      stagedAdmitCardFile: stagedAdmitCardFileRef.current,
     });
     if (validationError) {
       setSaveError(validationError);
@@ -170,7 +189,45 @@ export default function AdmissionDetailPage() {
     setSaveError("");
     const payload = admissionPayloadFromForm(currentForm, schoolsCatalog);
     const { student_id: _sid, school_start_year: _year, ...rest } = payload;
-    updateMut.mutate(rest);
+
+    const examIdNum = Number(id);
+    const appFile = stagedApplicationFileRef.current;
+    const admitFile = stagedAdmitCardFileRef.current;
+
+    try {
+      const updated = await updateMut.mutateAsync(rest);
+
+      let examAfterScans: StudentExam = updated;
+      if (appFile) {
+        const afterApp = await uploadAdmissionApplicationScan(examIdNum, appFile);
+        examAfterScans = {
+          ...examAfterScans,
+          application_form_scan: afterApp.application_form_scan ?? null,
+        };
+      }
+      if (admitFile) {
+        const afterAdmit = await uploadAdmissionAdmitCardScan(examIdNum, admitFile);
+        examAfterScans = {
+          ...examAfterScans,
+          admit_card_scan: afterAdmit.admit_card_scan ?? null,
+        };
+      }
+
+      qc.setQueryData(["admission", id], examAfterScans);
+      invalidateAdmissionCaches(qc);
+
+      setStagedApplicationFile(null);
+      setStagedAdmitCardFile(null);
+
+      if (enteredViaEdit) {
+        navigate(-1);
+      } else {
+        setEditing(false);
+        setSaveError("");
+      }
+    } catch (e: unknown) {
+      setSaveError(apiErrorDetail(e, "Save failed."));
+    }
   }
 
   function handleCancel() {
@@ -320,6 +377,12 @@ export default function AdmissionDetailPage() {
             admit_card_scan: scanPath || null,
           });
         }}
+        persistedApplied={exam.applied}
+        persistedAdmitCard={exam.admit_card}
+        stagedApplicationFile={stagedApplicationFile}
+        onStagedApplicationFileChange={setStagedApplicationFile}
+        stagedAdmitCardFile={stagedAdmitCardFile}
+        onStagedAdmitCardFileChange={setStagedAdmitCardFile}
       />
     </FormPageShell>
   );
