@@ -188,6 +188,8 @@ class AdmissionFunnelEntityRowOut(AdmissionFunnelOut):
     entity_id: int
     entity_name: str
     row_level: str  # zone | district | area | cluster | kutir
+    zone_name: Optional[str] = None
+    district_name: Optional[str] = None
 
 
 # ── StudentProgress ──────────────────────────────────────────────────────────

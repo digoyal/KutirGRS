@@ -29,18 +29,22 @@ def test_admission_funnel_by_entity_zone_level_no_leaf_geo_requirement():
     assert "District.id" in src
 
 
-def test_join_funnel_row_geo_district_all_zones_joins_district():
+def test_apply_funnel_geo_filters_applies_zone_and_district_together():
+    src = inspect.getsource(students._apply_funnel_geo_filters)
+    assert "if zone_id is not None:" in src
+    assert "if district_id is not None:" in src
+    assert "elif district_id is not None:" not in src
+
+
+def test_funnel_by_entity_cluster_rows_use_district_name_not_zone_name():
+    src = inspect.getsource(students.admission_funnel_by_entity)
+    assert 'District.name.label("district_name")' in src
+    assert 'Zone.name.label("zone_name")' in src
+    assert "district_name=getattr" in src
+
+
+def test_join_funnel_row_geo_cluster_with_geo_filter_joins_zone_for_labels():
     src = inspect.getsource(students._join_funnel_row_geo)
-    assert 'row_level == "district"' in src
-
-
-def test_join_funnel_row_geo_area_all_zones_joins_area():
-    src = inspect.getsource(students._join_funnel_row_geo)
-    assert 'row_level == "area"' in src
-    assert "Area.id" in src
-
-
-def test_join_funnel_row_geo_cluster_all_zones_joins_cluster():
-    src = inspect.getsource(students._join_funnel_row_geo)
-    assert 'row_level == "cluster"' in src
-    assert "Cluster.id" in src
+    assert "geo_filter_applied" in src
+    assert 'row_level in ("area", "cluster", "kutir")' in src
+    assert "District.zone_id == Zone.id" in src

@@ -175,6 +175,8 @@ export type AdmissionFunnelEntityRow = AdmissionFunnel & {
   entity_id: number;
   entity_name: string;
   row_level: AdmissionFunnelRowLevel;
+  zone_name?: string | null;
+  district_name?: string | null;
 };
 
 export type AdmissionFunnelEntityLevel = "zone" | "district" | "area" | "cluster" | "kutir";

@@ -559,8 +559,8 @@ _FUNNEL_ROW_LEVEL: dict[str, str] = {
 }
 
 
-def _join_funnel_row_geo(q, *, row_level: str, zone_id: Optional[int], district_id: Optional[int]):
-    """Ensure joins through kutir→zone so group_by id_col is valid for the report row level."""
+def _join_funnel_row_geo(q, *, row_level: str, zone_id: Optional[int], district_id: Optional[int], geo_filter_applied: bool):
+    """Ensure joins through kutir→zone so group_by and parent geo labels use District.name vs Zone.name."""
     if row_level == "zone":
         return (
             q.join(Cluster, Kutir.cluster_id == Cluster.id)
@@ -568,19 +568,24 @@ def _join_funnel_row_geo(q, *, row_level: str, zone_id: Optional[int], district_
             .join(District, Area.district_id == District.id)
             .join(Zone, District.zone_id == Zone.id)
         )
-    if row_level == "district" and zone_id is None and district_id is None:
+    if row_level == "district":
+        if geo_filter_applied:
+            return q.join(Zone, District.zone_id == Zone.id)
         return (
             q.join(Cluster, Kutir.cluster_id == Cluster.id)
             .join(Area, Cluster.area_id == Area.id)
             .join(District, Area.district_id == District.id)
+            .join(Zone, District.zone_id == Zone.id)
         )
-    if row_level == "area" and zone_id is None and district_id is None:
+    if row_level in ("area", "cluster", "kutir"):
+        if geo_filter_applied:
+            return q.join(Zone, District.zone_id == Zone.id)
         return (
             q.join(Cluster, Kutir.cluster_id == Cluster.id)
             .join(Area, Cluster.area_id == Area.id)
+            .join(District, Area.district_id == District.id)
+            .join(Zone, District.zone_id == Zone.id)
         )
-    if row_level == "cluster" and zone_id is None and district_id is None:
-        return q.join(Cluster, Kutir.cluster_id == Cluster.id)
     return q
 
 
@@ -607,14 +612,13 @@ def _apply_funnel_geo_filters(
     q = (
         q.join(Cluster, Kutir.cluster_id == Cluster.id)
         .join(Area, Cluster.area_id == Area.id)
+        .join(District, Area.district_id == District.id)
     )
-    if district_id is not None or zone_id is not None:
-        q = q.join(District, Area.district_id == District.id)
-        if zone_id is not None:
-            q = q.where(District.zone_id == zone_id)
-        elif district_id is not None:
-            q = q.where(Area.district_id == district_id)
-    elif area_id is not None:
+    if zone_id is not None:
+        q = q.where(District.zone_id == zone_id)
+    if district_id is not None:
+        q = q.where(Area.district_id == district_id)
+    if area_id is not None:
         q = q.where(Cluster.area_id == area_id)
     elif cluster_id is not None:
         q = q.where(Kutir.cluster_id == cluster_id)
@@ -643,14 +647,13 @@ def _apply_student_geo_filters(
     q = (
         q.join(Cluster, Kutir.cluster_id == Cluster.id)
         .join(Area, Cluster.area_id == Area.id)
+        .join(District, Area.district_id == District.id)
     )
-    if district_id is not None or zone_id is not None:
-        q = q.join(District, Area.district_id == District.id)
-        if zone_id is not None:
-            q = q.where(District.zone_id == zone_id)
-        elif district_id is not None:
-            q = q.where(Area.district_id == district_id)
-    elif area_id is not None:
+    if zone_id is not None:
+        q = q.where(District.zone_id == zone_id)
+    if district_id is not None:
+        q = q.where(Area.district_id == district_id)
+    if area_id is not None:
         q = q.where(Cluster.area_id == area_id)
     elif cluster_id is not None:
         q = q.where(Kutir.cluster_id == cluster_id)
@@ -688,7 +691,13 @@ async def _registered_counts_by_entity(
         scope=scope,
     )
     q = _join_funnel_row_geo(
-        q, row_level=row_level, zone_id=zone_id, district_id=district_id
+        q,
+        row_level=row_level,
+        zone_id=zone_id,
+        district_id=district_id,
+        geo_filter_applied=any(
+            v is not None for v in (cluster_id, area_id, district_id, zone_id)
+        ),
     )
     q = q.where(Student.exam_year == school_start_year)
     if admission_class is not None or exam_type_id is not None:
@@ -757,9 +766,24 @@ async def admission_funnel_by_entity(
         "kutir": (Kutir.id, Kutir.name),
     }[row_level]
 
-    q = select(id_col.label("entity_id"), name_col.label("entity_name"), *_funnel_stage_aggs()).select_from(
-        StudentExam
-    )
+    parent_geo_cols: tuple = ()
+    group_parent_cols: tuple = ()
+    if row_level == "district":
+        parent_geo_cols = (Zone.name.label("zone_name"),)
+        group_parent_cols = (Zone.name,)
+    elif row_level in ("area", "cluster", "kutir"):
+        parent_geo_cols = (
+            District.name.label("district_name"),
+            Zone.name.label("zone_name"),
+        )
+        group_parent_cols = (District.name, Zone.name)
+
+    q = select(
+        id_col.label("entity_id"),
+        name_col.label("entity_name"),
+        *parent_geo_cols,
+        *_funnel_stage_aggs(),
+    ).select_from(StudentExam)
     q = _apply_funnel_geo_filters(
         q,
         kutir_id=kutir_id,
@@ -770,14 +794,20 @@ async def admission_funnel_by_entity(
         scope=scope,
     )
     q = _join_funnel_row_geo(
-        q, row_level=row_level, zone_id=zone_id, district_id=district_id
+        q,
+        row_level=row_level,
+        zone_id=zone_id,
+        district_id=district_id,
+        geo_filter_applied=any(
+            v is not None for v in (cluster_id, area_id, district_id, zone_id)
+        ),
     )
     q = q.where(StudentExam.school_start_year == school_start_year)
     if admission_class is not None:
         q = q.where(StudentExam.admission_class == admission_class)
     if exam_type_id is not None:
         q = q.where(StudentExam.exam_type_id == exam_type_id)
-    q = q.group_by(id_col, name_col)
+    q = q.group_by(id_col, name_col, *group_parent_cols)
     eligible_sum = func.coalesce(func.sum(cast(StudentExam.eligible, Integer)), 0)
     admitted_sum = func.coalesce(func.sum(cast(StudentExam.admitted, Integer)), 0)
     selected_sum = func.coalesce(func.sum(cast(StudentExam.selected, Integer)), 0)
@@ -805,6 +835,8 @@ async def admission_funnel_by_entity(
             entity_id=int(r.entity_id),
             entity_name=r.entity_name,
             row_level=row_level,
+            zone_name=getattr(r, "zone_name", None),
+            district_name=getattr(r, "district_name", None),
             registered=registered_by_entity.get(int(r.entity_id), 0),
             total=int(r.total),
             eligible=int(r.eligible),

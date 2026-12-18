@@ -53,7 +53,11 @@ function useSchools() {
   return useQuery<School[]>({ queryKey: ["schools"], queryFn: async () => (await api.get("/schools", { params: { limit: 500 } })).data });
 }
 
-type FunnelRow = { entity: { id: number; name: string; level: AdmissionFunnelRowLevel } } & ReportStageCounts;
+type FunnelRow = {
+  entity: { id: number; name: string; level: AdmissionFunnelRowLevel };
+  zone_name?: string | null;
+  district_name?: string | null;
+} & ReportStageCounts;
 
 const FUNNEL_ROW_COLUMN: Record<AdmissionFunnelRowLevel, string> = {
   zone: "Zone",
@@ -86,6 +90,8 @@ function entityFunnelToRows(rows: AdmissionFunnelEntityRow[]): FunnelRow[] {
     }
     return {
       entity: { id: r.entity_id, name: r.entity_name, level: r.row_level },
+      zone_name: r.zone_name,
+      district_name: r.district_name,
       ...counts,
     };
   });
@@ -148,22 +154,26 @@ function FunnelReportTable({
       key: "zone",
       label: "Zone",
       sortable: true,
-      sortValue: (r) => zoneNameForEntityId?.(r.entity.id) ?? "",
+      sortValue: (r) => r.zone_name ?? zoneNameForEntityId?.(r.entity.id) ?? "",
       render: (r) => (
-        <span style={{ color: "var(--text-primary)" }}>{zoneNameForEntityId?.(r.entity.id) ?? "—"}</span>
+        <span style={{ color: "var(--text-primary)" }}>
+          {r.zone_name ?? zoneNameForEntityId?.(r.entity.id) ?? "—"}
+        </span>
       ),
-      csvValue: (r) => zoneNameForEntityId?.(r.entity.id) ?? "—",
+      csvValue: (r) => r.zone_name ?? zoneNameForEntityId?.(r.entity.id) ?? "—",
       tdStyle: { textAlign: "left" },
     };
     const districtCol: ReportCol<FunnelRow> = {
       key: "district",
       label: "District",
       sortable: true,
-      sortValue: (r) => districtNameForEntityId?.(r.entity.id) ?? "",
+      sortValue: (r) => r.district_name ?? districtNameForEntityId?.(r.entity.id) ?? "",
       render: (r) => (
-        <span style={{ color: "var(--text-primary)" }}>{districtNameForEntityId?.(r.entity.id) ?? "—"}</span>
+        <span style={{ color: "var(--text-primary)" }}>
+          {r.district_name ?? districtNameForEntityId?.(r.entity.id) ?? "—"}
+        </span>
       ),
-      csvValue: (r) => districtNameForEntityId?.(r.entity.id) ?? "—",
+      csvValue: (r) => r.district_name ?? districtNameForEntityId?.(r.entity.id) ?? "—",
       tdStyle: { textAlign: "left" },
     };
     const entityCol: ReportCol<FunnelRow> = {
